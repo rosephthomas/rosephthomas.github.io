@@ -113,6 +113,12 @@
       padding: 0 2px;
     }
     .edit-label-icon:hover { color: #fff; }
+    .color-editor { gap: 5px; }
+    .color-editor-title { font-size: 11px; color: var(--muted); white-space: nowrap; }
+    #group-color-picker { width: 34px; height: 28px; padding: 1px; border: 1px solid var(--border); border-radius: 4px; background: transparent; cursor: pointer; }
+    #group-color-hex { width: 82px; font-family: ui-monospace, monospace; }
+    .rgb-field { display: inline-flex; align-items: center; gap: 2px; font-size: 11px; color: var(--muted); }
+    .rgb-field input { width: 48px; padding: 4px; }
 
     #zoom-level {
       font-size: 12px;
@@ -195,6 +201,24 @@
       box-shadow: 0 1px 4px rgba(0,0,0,0.7);
     }
     .poly-vertex:hover { transform: scale(1.3); }
+    .poly-edge-add {
+      position: absolute;
+      width: 22px;
+      height: 22px;
+      margin-left: -11px;
+      margin-top: -11px;
+      padding: 0;
+      border: 2px solid #fff;
+      border-radius: 50%;
+      background: #16a34a;
+      color: #fff;
+      font: 700 18px/18px system-ui, sans-serif;
+      text-align: center;
+      cursor: pointer;
+      z-index: 14;
+      box-shadow: 0 1px 5px rgba(0,0,0,0.8);
+    }
+    .poly-edge-add:hover { transform: scale(1.25); background: #22c55e; }
     .poly-badge {
       position: absolute;
       transform: translate(-50%, -50%);
@@ -433,6 +457,14 @@
   <div class="group-box">
     <div class="swatch-list" id="swatch-list"></div>
   </div>
+  <div class="group-box color-editor" title="Customize the active pin group. Use the color picker, a hex value, or RGB channels.">
+    <span class="color-editor-title">Group color</span>
+    <input id="group-color-picker" type="color" value="#ef4444" aria-label="Choose active group color" />
+    <input id="group-color-hex" class="btn" type="text" value="#ef4444" maxlength="7" aria-label="Active group hex color" title="Hex color, e.g. #12a4ef" />
+    <label class="rgb-field">R <input id="group-color-r" type="number" min="0" max="255" value="239" aria-label="Red channel" /></label>
+    <label class="rgb-field">G <input id="group-color-g" type="number" min="0" max="255" value="68" aria-label="Green channel" /></label>
+    <label class="rgb-field">B <input id="group-color-b" type="number" min="0" max="255" value="68" aria-label="Blue channel" /></label>
+  </div>
 
   <!-- Mode & History -->
   <div class="group-box">
@@ -512,10 +544,10 @@
     </h3>
     <ul>
       <li><strong>Upload / Drag &amp; Drop:</strong> Drop any JPEG/PNG onto the screen, or load a saved <code>.json</code> project file.</li>
-      <li><strong>Independent Color Counters:</strong> Click a color swatch in the top bar to switch groups. Each color maintains its own independent <code>1, 2, 3...</code> counter. Click the pencil icon next to a color to rename it.</li>
+      <li><strong>Groups &amp; Colors:</strong> Click a swatch to switch groups and use the adjacent color picker, hex field, or RGB fields to customize that group's color. Each group has an independent <code>1, 2, 3...</code> counter; click its pencil icon to rename it.</li>
       <li><strong>Drop, Move &amp; Edit Pins:</strong> Left-click the image to drop a pin. Drag any pin to move it. Double-click a pin to add a text note. Right-click (or press <code>Delete</code>) to remove a pin and auto-renumber that group.</li>
       <li><strong>Polygon Grouping:</strong> Click <strong>Draw Polygon</strong>, click points around a cluster of pins, then use <strong>Finish Polygon</strong>, double-click, or click the first point. Drag its label to reposition it.</li>
-      <li><strong>Edit / Delete Polygons:</strong> Click a boundary to select it. Drag white vertices to reshape; double-click within about 32 screen pixels of an edge to add a vertex; right-click a vertex to remove one (at least three remain). Press <code>Delete</code> to remove the boundary.</li>
+      <li><strong>Edit / Delete Polygons:</strong> Click a boundary to select it. Drag white vertices to reshape; click the green <strong>+</strong> handles on edges to add vertices (or double-click near an edge); right-click a vertex to remove one (at least three remain). Press <code>Delete</code> to remove the boundary.</li>
       <li><strong>Multi-select &amp; Arrange:</strong> Click <strong>Lasso Pins</strong> and draw around pins. Drag any selected pin to move the whole group. Use Align/Distribute or Delete Selected. Click Lasso Pins again to return to normal pin placement.</li>
       <li><strong>Text Boxes:</strong> Add a movable text box with <strong>+ Text Box</strong>; drag it, double-click to edit, and use the opacity slider for its background. Select a box to change its opacity; press <code>Delete</code> to remove it.</li>
       <li><strong>Zoom &amp; Pan:</strong> Scroll the mouse wheel to zoom at your cursor. Hold <code>Space + Drag</code> (or Middle-Click Drag) to pan around.</li>
@@ -588,6 +620,11 @@
   const targetImg = document.getElementById('target-img');
   const polySvg = document.getElementById('poly-svg');
   const swatchListEl = document.getElementById('swatch-list');
+  const groupColorPicker = document.getElementById('group-color-picker');
+  const groupColorHex = document.getElementById('group-color-hex');
+  const groupColorR = document.getElementById('group-color-r');
+  const groupColorG = document.getElementById('group-color-g');
+  const groupColorB = document.getElementById('group-color-b');
   const summaryHud = document.getElementById('summary-hud');
   const hudTotalEl = document.getElementById('hud-total');
   const hudBreakdownEl = document.getElementById('hud-breakdown');
@@ -774,11 +811,61 @@
       item.appendChild(editBtn);
       swatchListEl.appendChild(item);
     });
+    updateColorEditor();
   }
+
+  function normalizeHexColor(value) {
+    let hex = String(value || '').trim().replace(/^#/, '');
+    if (/^[0-9a-f]{3}$/i.test(hex)) hex = hex.split('').map(ch => ch + ch).join('');
+    return /^[0-9a-f]{6}$/i.test(hex) ? `#${hex.toLowerCase()}` : null;
+  }
+
+  function updateColorEditor() {
+    const hex = normalizeHexColor(getGroup(activeGroupId).hex) || '#ef4444';
+    const rgb = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16));
+    groupColorPicker.value = hex;
+    groupColorHex.value = hex;
+    groupColorR.value = rgb[0];
+    groupColorG.value = rgb[1];
+    groupColorB.value = rgb[2];
+  }
+
+  let groupColorUndoPending = false;
+  function beginGroupColorUndo() {
+    if (!groupColorUndoPending) { pushUndo(); groupColorUndoPending = true; }
+  }
+  function setActiveGroupColor(value, recordUndo = true) {
+    const hex = normalizeHexColor(value);
+    if (!hex) { updateColorEditor(); return false; }
+    const group = getGroup(activeGroupId);
+    if ((normalizeHexColor(group.hex) || '#ef4444') === hex) { updateColorEditor(); return true; }
+    if (recordUndo) pushUndo();
+    group.hex = hex;
+    renderAll();
+    return true;
+  }
+  groupColorPicker.addEventListener('pointerdown', beginGroupColorUndo);
+  groupColorPicker.addEventListener('keydown', beginGroupColorUndo);
+  groupColorPicker.addEventListener('input', () => {
+    beginGroupColorUndo();
+    const group = getGroup(activeGroupId);
+    group.hex = normalizeHexColor(groupColorPicker.value) || group.hex;
+    renderAll();
+  });
+  groupColorPicker.addEventListener('change', () => { groupColorUndoPending = false; });
+  groupColorPicker.addEventListener('pointerup', () => { groupColorUndoPending = false; });
+  groupColorHex.addEventListener('change', () => setActiveGroupColor(groupColorHex.value));
+  function commitRgbColor() {
+    const values = [groupColorR, groupColorG, groupColorB].map(input => Number(input.value));
+    if (values.some(value => !Number.isInteger(value) || value < 0 || value > 255)) { updateColorEditor(); return; }
+    const hex = '#' + values.map(value => value.toString(16).padStart(2, '0')).join('');
+    setActiveGroupColor(hex);
+  }
+  [groupColorR, groupColorG, groupColorB].forEach(input => input.addEventListener('change', commitRgbColor));
 
   function renderPolygons() {
     polySvg.innerHTML = '';
-    container.querySelectorAll('.poly-vertex, .poly-badge').forEach(el => el.remove());
+    container.querySelectorAll('.poly-vertex, .poly-edge-add, .poly-badge').forEach(el => el.remove());
 
     polygons.forEach(poly => {
       const grp = getGroup(poly.groupId);
@@ -857,6 +944,30 @@
             renderAll();
           });
           container.appendChild(vEl);
+        });
+
+        // Clickable midpoint targets make vertex insertion reliable at any zoom.
+        poly.points.forEach((a, idx) => {
+          const b = poly.points[(idx + 1) % poly.points.length];
+          const addEl = document.createElement('button');
+          addEl.type = 'button';
+          addEl.className = 'poly-edge-add';
+          addEl.textContent = '+';
+          addEl.title = 'Add a polygon vertex here';
+          addEl.setAttribute('aria-label', 'Add polygon vertex');
+          addEl.style.left = `${((a.x + b.x) / 2) * 100}%`;
+          addEl.style.top = `${((a.y + b.y) / 2) * 100}%`;
+          addEl.addEventListener('mousedown', e => { e.preventDefault(); e.stopPropagation(); });
+          addEl.addEventListener('click', e => {
+            e.preventDefault();
+            e.stopPropagation();
+            pushUndo();
+            poly.points.splice(idx + 1, 0, { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
+            selectedPolyId = poly.id;
+            syncPinsToPolygons();
+            renderAll();
+          });
+          container.appendChild(addEl);
         });
       }
     });
@@ -1043,7 +1154,7 @@
     container.querySelectorAll('.poly-badge').forEach(el => {
       el.style.transform = `translate(-50%, -50%) scale(${invScale})`;
     });
-    container.querySelectorAll('.poly-vertex').forEach(el => {
+    container.querySelectorAll('.poly-vertex, .poly-edge-add').forEach(el => {
       el.style.transform = `scale(${invScale})`;
     });
   }
