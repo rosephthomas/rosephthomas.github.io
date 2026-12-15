@@ -1,0 +1,1896 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Image Pin & Polygon Counter</title>
+  <style>
+    :root {
+      --bg: #111317;
+      --panel: #1b1f26;
+      --panel-alt: #242933;
+      --border: #323946;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --accent: #3b82f6;
+      --danger: #dc2626;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      display: flex;
+      flex-direction: column;
+      height: 100vh;
+      overflow: hidden;
+    }
+    header {
+      background: var(--panel);
+      border-bottom: 1px solid var(--border);
+      padding: 8px 14px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+      z-index: 30;
+    }
+    .group-box {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      background: #13161b;
+      padding: 4px 8px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+    }
+    .btn {
+      background: var(--panel-alt);
+      color: var(--text);
+      border: 1px solid var(--border);
+      padding: 5px 10px;
+      border-radius: 5px;
+      cursor: pointer;
+      font-size: 12.5px;
+      font-weight: 500;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      white-space: nowrap;
+    }
+    .btn:hover:not(:disabled) { background: #313846; }
+    .btn:disabled { opacity: 0.4; cursor: not-allowed; }
+    .btn-primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+    .btn-primary:hover:not(:disabled) { background: #2563eb; }
+    .btn-active { background: #059669; border-color: #10b981; color: #fff; }
+    .btn-active:hover:not(:disabled) { background: #047857; }
+    .btn-danger { background: #7f1d1d; border-color: #991b1b; color: #fecaca; }
+    .btn-danger:hover:not(:disabled) { background: #991b1b; color: #fff; }
+
+    .swatch-list {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .swatch-item {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      padding: 2px 6px 2px 3px;
+      border-radius: 14px;
+      border: 1px solid transparent;
+      cursor: pointer;
+      background: rgba(255,255,255,0.03);
+    }
+    .swatch-item.active {
+      border-color: #fff;
+      background: rgba(255,255,255,0.12);
+    }
+    .swatch-dot {
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      border: 1.5px solid rgba(255,255,255,0.85);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 10px;
+      font-weight: 700;
+      color: #fff;
+      text-shadow: 0 1px 2px rgba(0,0,0,0.85);
+    }
+    .swatch-name {
+      font-size: 12px;
+      max-width: 84px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .edit-label-icon {
+      font-size: 10px;
+      color: var(--muted);
+      padding: 0 2px;
+    }
+    .edit-label-icon:hover { color: #fff; }
+
+    #zoom-level {
+      font-size: 12px;
+      font-weight: 600;
+      min-width: 42px;
+      text-align: center;
+    }
+
+    #workspace {
+      flex: 1;
+      overflow: hidden;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      position: relative;
+      user-select: none;
+      background-image: radial-gradient(#242933 1px, transparent 1px);
+      background-size: 20px 20px;
+    }
+    #workspace.panning { cursor: grabbing !important; }
+    #workspace.drag-over::after {
+      content: "Drop Image or Project (.json) Here";
+      position: absolute;
+      inset: 16px;
+      background: rgba(37, 99, 235, 0.25);
+      border: 3px dashed #60a5fa;
+      border-radius: 14px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 22px;
+      font-weight: 700;
+      color: #fff;
+      z-index: 100;
+      pointer-events: none;
+    }
+
+    #zoom-stage {
+      transform-origin: 0 0;
+      position: absolute;
+      left: 0;
+      top: 0;
+      will-change: transform;
+    }
+    #canvas-container {
+      position: relative;
+      display: inline-block;
+      box-shadow: 0 12px 40px rgba(0,0,0,0.8);
+      line-height: 0;
+    }
+    #target-img {
+      display: block;
+      cursor: crosshair;
+      max-width: none;
+      max-height: none;
+    }
+    #poly-svg {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 3;
+    }
+    .poly-shape {
+      pointer-events: visiblePainted;
+      cursor: pointer;
+    }
+    .poly-vertex {
+      position: absolute;
+      width: 12px;
+      height: 12px;
+      margin-left: -6px;
+      margin-top: -6px;
+      border-radius: 50%;
+      background: #fff;
+      border: 2px solid #111;
+      cursor: move;
+      z-index: 12;
+      box-shadow: 0 1px 4px rgba(0,0,0,0.7);
+    }
+    .poly-vertex:hover { transform: scale(1.3); }
+    .poly-badge {
+      position: absolute;
+      transform: translate(-50%, -50%);
+      padding: 3px 8px;
+      border-radius: 12px;
+      font-size: 11px;
+      font-weight: 700;
+      color: #fff;
+      border: 1.5px solid #fff;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.75);
+      white-space: nowrap;
+      pointer-events: auto;
+      cursor: move;
+      z-index: 13;
+      line-height: 1.2;
+    }
+
+    .pin {
+      position: absolute;
+      width: 26px;
+      height: 26px;
+      margin-left: -13px;
+      margin-top: -13px;
+      border-radius: 50%;
+      border: 2px solid #ffffff;
+      color: #ffffff;
+      font-size: 11.5px;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: grab;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.7);
+      transform-origin: center center;
+      z-index: 7;
+    }
+    .pin:hover { z-index: 10; }
+    .pin.selected {
+      outline: 3px solid #facc15;
+      z-index: 11;
+    }
+    .pin:active { cursor: grabbing; }
+    .pin-label {
+      position: absolute;
+      top: 28px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(15, 18, 22, 0.92);
+      color: #fff;
+      padding: 2px 6px;
+      border-radius: 4px;
+      font-size: 11px;
+      white-space: nowrap;
+      pointer-events: none;
+      border: 1px solid rgba(255,255,255,0.25);
+    }
+    .text-box {
+      position: absolute;
+      min-width: 24px;
+      max-width: 80%;
+      padding: 7px 10px;
+      color: #fff;
+      background: rgba(15, 18, 22, 0.72);
+      border: 1px solid rgba(255,255,255,0.65);
+      border-radius: 5px;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.65);
+      font: 14px/1.35 system-ui, sans-serif;
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+      cursor: move;
+      z-index: 8;
+      user-select: none;
+    }
+    .text-box.selected { outline: 3px solid #facc15; }
+    #selection-rect {
+      position: absolute;
+      display: none;
+      border: 1px dashed #facc15;
+      background: rgba(250,204,21,0.15);
+      pointer-events: none;
+      z-index: 20;
+    }
+    .tool-control { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; color: var(--muted); }
+    .tool-control input[type="range"] { width: 76px; }
+
+    /* 50% Opacity Floating Summary HUD */
+    #summary-hud {
+      position: absolute;
+      z-index: 25;
+      background: rgba(15, 18, 24, 0.50);
+      backdrop-filter: blur(4px);
+      -webkit-backdrop-filter: blur(4px);
+      border: 1px solid rgba(255, 255, 255, 0.25);
+      border-radius: 10px;
+      padding: 10px 14px;
+      min-width: 190px;
+      color: #fff;
+      box-shadow: 0 6px 20px rgba(0,0,0,0.45);
+      transition: background 0.15s ease;
+    }
+    #summary-hud:hover {
+      background: rgba(15, 18, 24, 0.78);
+    }
+    #summary-hud.pos-tl { top: 14px; left: 14px; }
+    #summary-hud.pos-tr { top: 14px; right: 14px; }
+    #summary-hud.pos-bl { bottom: 14px; left: 14px; }
+    #summary-hud.pos-br { bottom: 14px; right: 14px; }
+
+    .hud-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      border-bottom: 1px solid rgba(255,255,255,0.2);
+      padding-bottom: 6px;
+      margin-bottom: 6px;
+    }
+    .hud-title {
+      font-size: 13px;
+      font-weight: 700;
+      letter-spacing: 0.3px;
+    }
+    .corner-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 2px;
+    }
+    .corner-btn {
+      width: 14px;
+      height: 12px;
+      border: 1px solid rgba(255,255,255,0.45);
+      background: rgba(255,255,255,0.1);
+      border-radius: 2px;
+      cursor: pointer;
+      padding: 0;
+    }
+    .corner-btn:hover, .corner-btn.active {
+      background: #60a5fa;
+      border-color: #fff;
+    }
+    .hud-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 12.5px;
+      padding: 2px 0;
+      gap: 14px;
+    }
+    .hud-row-left {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .hud-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      border: 1px solid #fff;
+      flex-shrink: 0;
+    }
+    .hud-count {
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Empty State */
+    #empty-state {
+      text-align: center;
+      color: var(--muted);
+      border: 2px dashed var(--border);
+      background: rgba(18, 20, 23, 0.9);
+      padding: 44px 56px;
+      border-radius: 12px;
+      z-index: 5;
+      max-width: 460px;
+    }
+
+    /* Help Blob / Popover */
+    #help-backdrop {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.55);
+      z-index: 90;
+      align-items: center;
+      justify-content: center;
+    }
+    #help-backdrop.open { display: flex; }
+    #help-blob {
+      background: #1e242d;
+      border: 1px solid #475569;
+      border-radius: 16px;
+      padding: 22px 26px;
+      max-width: 520px;
+      width: 92%;
+      box-shadow: 0 20px 50px rgba(0,0,0,0.85);
+      color: var(--text);
+      position: relative;
+    }
+    #help-blob h3 {
+      margin: 0 0 12px 0;
+      font-size: 17px;
+      color: #60a5fa;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    #help-blob ul {
+      margin: 0;
+      padding-left: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      font-size: 13px;
+      line-height: 1.45;
+      color: #cbd5e1;
+    }
+    #help-blob strong { color: #fff; }
+    input[type="file"] { display: none; }
+  </style>
+</head>
+<body>
+
+<header>
+  <!-- File & Project Controls -->
+  <div class="group-box">
+    <label class="btn btn-primary" title="Load JPEG, PNG, WebP, or saved .json project">
+      Upload Image / Project
+      <input type="file" id="file-input" accept="image/jpeg,image/png,image/webp,.json,application/json" />
+    </label>
+    <button class="btn" id="save-json-btn" disabled title="Save project (.json) to resume later">Save Project</button>
+    <button class="btn" id="export-img-btn" disabled title="Download JPEG with pins, polygons, and summary box">Export JPEG</button>
+  </div>
+
+  <!-- Color / Group Selector -->
+  <div class="group-box">
+    <div class="swatch-list" id="swatch-list"></div>
+  </div>
+
+  <!-- Mode & History -->
+  <div class="group-box">
+    <button class="btn" id="poly-mode-btn" disabled title="Click points to draw a group boundary; double-click to finish">
+      &#9998; Draw Polygon
+    </button>
+    <button class="btn btn-primary" id="finish-poly-btn" disabled title="Commit the polygon being drawn">Finish Polygon</button>
+    <button class="btn" id="select-pins-btn" disabled title="Drag a freeform lasso around pins to select multiple">Lasso Pins</button>
+    <button class="btn btn-danger" id="delete-selected-btn" disabled title="Delete all selected pins">Delete Selected</button>
+    <button class="btn" id="align-h-btn" disabled title="Align selected pins to the same horizontal line">Align H</button>
+    <button class="btn" id="align-v-btn" disabled title="Align selected pins to the same vertical line">Align V</button>
+    <button class="btn" id="distribute-h-btn" disabled title="Evenly distribute 3+ selected pins horizontally">Distribute H</button>
+    <button class="btn" id="distribute-v-btn" disabled title="Evenly distribute 3+ selected pins vertically">Distribute V</button>
+    <button class="btn" id="add-text-btn" disabled title="Add a movable text box to the image">+ Text Box</button>
+    <label class="tool-control" title="Background opacity for the selected text box">Text opacity
+      <input id="text-opacity" type="range" min="10" max="100" value="72" disabled />
+      <span id="text-opacity-value">72%</span>
+    </label>
+    <button class="btn" id="undo-btn" disabled title="Undo (Ctrl+Z)">&#8630; Undo</button>
+    <button class="btn" id="redo-btn" disabled title="Redo (Ctrl+Y)">&#8631; Redo</button>
+  </div>
+
+  <!-- Zoom Controls -->
+  <div class="group-box">
+    <button class="btn" id="zoom-out-btn" disabled title="Zoom Out">-</button>
+    <span id="zoom-level">100%</span>
+    <button class="btn" id="zoom-in-btn" disabled title="Zoom In">+</button>
+    <button class="btn" id="zoom-fit-btn" disabled title="Fit Image to Screen">Fit</button>
+  </div>
+
+  <!-- Reset & Help -->
+  <div class="group-box" style="margin-left:auto;">
+    <button class="btn btn-danger" id="reset-all-btn" title="Clear image, pins, polygons, and saved storage">Reset All</button>
+    <button class="btn btn-primary" id="help-btn" title="Quick instructions">? Help</button>
+  </div>
+</header>
+
+<div id="workspace">
+  <div id="empty-state">
+    <p style="font-size:17px; font-weight:600; color:#fff; margin:0 0 8px 0;">Drag &amp; Drop an Image Here</p>
+    <p style="font-size:13px; margin:0 0 18px 0;">Supports JPEG, PNG, WebP, or a previously saved <code>.json</code> project file.</p>
+    <label class="btn btn-primary">
+      Choose File from Computer
+      <input type="file" id="file-input-alt" accept="image/jpeg,image/png,image/webp,.json,application/json" />
+    </label>
+  </div>
+
+  <div id="zoom-stage" style="display:none;">
+    <div id="canvas-container">
+      <img id="target-img" alt="Workspace" draggable="false" />
+      <svg id="poly-svg" viewBox="0 0 100 100" preserveAspectRatio="none"></svg>
+    </div>
+  </div>
+  <div id="selection-rect"></div>
+
+  <!-- 50% Opacity Floating Summary HUD -->
+  <div id="summary-hud" class="pos-tr" style="display:none;">
+    <div class="hud-header">
+      <span class="hud-title">TOTAL: <span id="hud-total">0</span></span>
+      <div class="corner-grid" title="Snap counter box to corner">
+        <button class="corner-btn" data-pos="pos-tl" title="Top-Left"></button>
+        <button class="corner-btn active" data-pos="pos-tr" title="Top-Right"></button>
+        <button class="corner-btn" data-pos="pos-bl" title="Bottom-Left"></button>
+        <button class="corner-btn" data-pos="pos-br" title="Bottom-Right"></button>
+      </div>
+    </div>
+    <div id="hud-breakdown"></div>
+  </div>
+</div>
+
+<!-- Help Blob Modal -->
+<div id="help-backdrop">
+  <div id="help-blob">
+    <h3>
+      <span>How to Use Image Pin Counter</span>
+      <button class="btn" id="close-help-btn">Close</button>
+    </h3>
+    <ul>
+      <li><strong>Upload / Drag &amp; Drop:</strong> Drop any JPEG/PNG onto the screen, or load a saved <code>.json</code> project file.</li>
+      <li><strong>Independent Color Counters:</strong> Click a color swatch in the top bar to switch groups. Each color maintains its own independent <code>1, 2, 3...</code> counter. Click the pencil icon next to a color to rename it.</li>
+      <li><strong>Drop, Move &amp; Edit Pins:</strong> Left-click the image to drop a pin. Drag any pin to move it. Double-click a pin to add a text note. Right-click (or press <code>Delete</code>) to remove a pin and auto-renumber that group.</li>
+      <li><strong>Polygon Grouping:</strong> Click <strong>Draw Polygon</strong>, click points around a cluster of pins, then use <strong>Finish Polygon</strong>, double-click, or click the first point. Drag its label to reposition it.</li>
+      <li><strong>Edit / Delete Polygons:</strong> Click a boundary to select it. Drag white vertices to reshape; double-click an edge to add a vertex; right-click a vertex to remove one (at least three remain). Press <code>Delete</code> to remove the boundary.</li>
+      <li><strong>Multi-select &amp; Arrange:</strong> Click <strong>Lasso Pins</strong> and draw around pins. Use Align/Distribute or Delete Selected. Click Select Pins again to return to pin placement.</li>
+      <li><strong>Text Boxes:</strong> Add a movable text box with <strong>+ Text Box</strong>; drag it, double-click to edit, and use the opacity slider for its background. Select a box to change its opacity; press <code>Delete</code> to remove it.</li>
+      <li><strong>Zoom &amp; Pan:</strong> Scroll the mouse wheel to zoom at your cursor. Hold <code>Space + Drag</code> (or Middle-Click Drag) to pan around.</li>
+      <li><strong>Floating Summary &amp; Auto-Save:</strong> Use the 4 corner squares on the translucent summary box to move it out of the way. Your work auto-saves to browser storage on every change.</li>
+    </ul>
+  </div>
+</div>
+
+<script>
+  const STORAGE_KEY = 'image_pin_counter_v3_state';
+
+  const DEFAULT_GROUPS = [
+    { id: 'red', name: 'Red', hex: '#ef4444' },
+    { id: 'blue', name: 'Blue', hex: '#3b82f6' },
+    { id: 'green', name: 'Green', hex: '#10b981' },
+    { id: 'orange', name: 'Orange', hex: '#f97316' },
+    { id: 'purple', name: 'Purple', hex: '#a855f7' },
+    { id: 'cyan', name: 'Cyan', hex: '#06b6d4' }
+  ];
+
+  let groups = JSON.parse(JSON.stringify(DEFAULT_GROUPS));
+  let activeGroupId = groups[0].id;
+  let pins = []; // { id, x, y, groupId, note }
+  let polygons = []; // { id, groupId, points: [{x, y}], labelPos?: {x, y} }
+  let textBoxes = []; // { id, x, y, text, opacity }
+  let hudCorner = 'pos-tr';
+  let imageDataUrl = null;
+
+  // Selection & Interaction State
+  let selectedPinId = null;
+  let selectedPolyId = null;
+  let selectedTextBoxId = null;
+  let selectedPinIds = new Set();
+  let selectingPins = false;
+  let selectionStart = null;
+  let selectionPath = [];
+  let selectionOutline = null;
+  let draggingPinId = null;
+  let draggingVertex = null; // { polyId, vertexIdx }
+  let draggingPolyLabelId = null;
+  let draggingTextBoxId = null;
+  let dragMoved = false;
+
+  // Polygon Drawing State
+  let isDrawingPoly = false;
+  let draftPoints = [];
+  let mouseImgPos = null;
+
+  // Zoom & Pan State
+  let scale = 1;
+  let panX = 0;
+  let panY = 0;
+  let isPanning = false;
+  let spacePressed = false;
+  let panStartX = 0;
+  let panStartY = 0;
+  const MIN_SCALE = 0.05;
+  const MAX_SCALE = 15;
+
+  // Undo/Redo Stacks
+  let undoStack = [];
+  let redoStack = [];
+
+  // DOM Elements
+  const workspace = document.getElementById('workspace');
+  const emptyState = document.getElementById('empty-state');
+  const zoomStage = document.getElementById('zoom-stage');
+  const container = document.getElementById('canvas-container');
+  const targetImg = document.getElementById('target-img');
+  const polySvg = document.getElementById('poly-svg');
+  const swatchListEl = document.getElementById('swatch-list');
+  const summaryHud = document.getElementById('summary-hud');
+  const hudTotalEl = document.getElementById('hud-total');
+  const hudBreakdownEl = document.getElementById('hud-breakdown');
+  const selectionRect = document.getElementById('selection-rect');
+
+  const fileInput = document.getElementById('file-input');
+  const fileInputAlt = document.getElementById('file-input-alt');
+  const saveJsonBtn = document.getElementById('save-json-btn');
+  const exportImgBtn = document.getElementById('export-img-btn');
+  const polyModeBtn = document.getElementById('poly-mode-btn');
+  const finishPolyBtn = document.getElementById('finish-poly-btn');
+  const selectPinsBtn = document.getElementById('select-pins-btn');
+  const deleteSelectedBtn = document.getElementById('delete-selected-btn');
+  const alignHBtn = document.getElementById('align-h-btn');
+  const alignVBtn = document.getElementById('align-v-btn');
+  const distributeHBtn = document.getElementById('distribute-h-btn');
+  const distributeVBtn = document.getElementById('distribute-v-btn');
+  const addTextBtn = document.getElementById('add-text-btn');
+  const textOpacity = document.getElementById('text-opacity');
+  const textOpacityValue = document.getElementById('text-opacity-value');
+  const undoBtn = document.getElementById('undo-btn');
+  const redoBtn = document.getElementById('redo-btn');
+  const zoomInBtn = document.getElementById('zoom-in-btn');
+  const zoomOutBtn = document.getElementById('zoom-out-btn');
+  const zoomFitBtn = document.getElementById('zoom-fit-btn');
+  const zoomLevelEl = document.getElementById('zoom-level');
+  const resetAllBtn = document.getElementById('reset-all-btn');
+  const helpBtn = document.getElementById('help-btn');
+  const helpBackdrop = document.getElementById('help-backdrop');
+  const closeHelpBtn = document.getElementById('close-help-btn');
+
+  // --- Geometry: Ray-casting Point in Polygon ---
+  function isPointInPolygon(pt, vs) {
+    let x = pt.x, y = pt.y;
+    let inside = false;
+    for (let i = 0, j = vs.length - 1; i < vs.length; j = i++) {
+      let xi = vs[i].x, yi = vs[i].y;
+      let xj = vs[j].x, yj = vs[j].y;
+      let intersect = ((yi > y) !== (yj > y)) &&
+        (x < (xj - xi) * (y - yi) / ((yj - yi) || 1e-12) + xi);
+      if (intersect) inside = !inside;
+    }
+    return inside;
+  }
+
+  function syncPinsToPolygons() {
+    // Later polygons take precedence if overlapping
+    pins.forEach(pin => {
+      for (let i = polygons.length - 1; i >= 0; i--) {
+        if (isPointInPolygon(pin, polygons[i].points)) {
+          pin.groupId = polygons[i].groupId;
+          break;
+        }
+      }
+    });
+  }
+
+  function getPolygonBorderAnchor(points) {
+    // Place badge near the topmost vertex (or midpoint of top edge)
+    let topIdx = 0;
+    for (let i = 1; i < points.length; i++) {
+      if (points[i].y < points[topIdx].y) topIdx = i;
+    }
+    const p1 = points[topIdx];
+    const p2 = points[(topIdx + 1) % points.length];
+    return { x: (p1.x + p2.x) / 2, y: (p1.y + p2.y) / 2 };
+  }
+
+  // --- History & Persistence ---
+  function snapshotState() {
+    return JSON.stringify({ groups, pins, polygons, textBoxes, activeGroupId, hudCorner });
+  }
+
+  function pushUndo() {
+    undoStack.push(snapshotState());
+    if (undoStack.length > 50) undoStack.shift();
+    redoStack = [];
+    updateHistoryButtons();
+  }
+
+  function updateHistoryButtons() {
+    undoBtn.disabled = undoStack.length === 0;
+    redoBtn.disabled = redoStack.length === 0;
+  }
+
+  function saveToLocalStorage() {
+    if (!imageDataUrl) return;
+    try {
+      const payload = {
+        imageDataUrl,
+        groups,
+        pins,
+        polygons,
+        textBoxes,
+        activeGroupId,
+        hudCorner
+      };
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
+    } catch (err) {
+      // Handle large images exceeding 5MB localStorage quota gracefully
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify({
+          imageDataUrl: null,
+          groups,
+          pins,
+          polygons,
+          textBoxes,
+          activeGroupId,
+          hudCorner
+        }));
+      } catch (e) {}
+    }
+  }
+
+  function loadFromLocalStorage() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (!raw) return;
+      const data = JSON.parse(raw);
+      if (data.groups) groups = data.groups;
+      if (data.pins) pins = data.pins;
+      if (data.polygons) polygons = data.polygons;
+      if (data.textBoxes) textBoxes = data.textBoxes;
+      if (data.activeGroupId) activeGroupId = data.activeGroupId;
+      if (data.hudCorner) setHudCorner(data.hudCorner, false);
+      if (data.imageDataUrl) {
+        loadImageSource(data.imageDataUrl, false);
+      }
+    } catch (e) {}
+  }
+
+  // --- Rendering ---
+  function getGroup(id) {
+    return groups.find(g => g.id === id) || groups[0];
+  }
+
+  function renderSwatches() {
+    swatchListEl.innerHTML = '';
+    groups.forEach(g => {
+      const count = pins.filter(p => p.groupId === g.id).length;
+      const item = document.createElement('div');
+      item.className = 'swatch-item' + (g.id === activeGroupId ? ' active' : '');
+      item.title = `Select ${g.name} group (${count} pins)`;
+
+      const dot = document.createElement('div');
+      dot.className = 'swatch-dot';
+      dot.style.backgroundColor = g.hex;
+      dot.textContent = count > 0 ? count : '';
+
+      const nameSpan = document.createElement('span');
+      nameSpan.className = 'swatch-name';
+      nameSpan.textContent = g.name;
+
+      const editBtn = document.createElement('span');
+      editBtn.className = 'edit-label-icon';
+      editBtn.innerHTML = '&#9998;';
+      editBtn.title = `Rename "${g.name}" group`;
+      editBtn.onclick = (e) => {
+        e.stopPropagation();
+        const newName = prompt(`Rename "${g.name}" group:`, g.name);
+        if (newName !== null && newName.trim() !== '') {
+          pushUndo();
+          g.name = newName.trim();
+          renderAll();
+        }
+      };
+
+      item.onclick = () => {
+        activeGroupId = g.id;
+        // If a polygon is selected, reassign its group too
+        if (selectedPolyId) {
+          const poly = polygons.find(pl => pl.id === selectedPolyId);
+          if (poly) {
+            pushUndo();
+            poly.groupId = g.id;
+            syncPinsToPolygons();
+          }
+        }
+        renderAll();
+      };
+
+      item.appendChild(dot);
+      item.appendChild(nameSpan);
+      item.appendChild(editBtn);
+      swatchListEl.appendChild(item);
+    });
+  }
+
+  function renderPolygons() {
+    polySvg.innerHTML = '';
+    container.querySelectorAll('.poly-vertex, .poly-badge').forEach(el => el.remove());
+
+    polygons.forEach(poly => {
+      const grp = getGroup(poly.groupId);
+      const isSelected = poly.id === selectedPolyId;
+      const ptsAttr = poly.points.map(p => `${p.x * 100},${p.y * 100}`).join(' ');
+
+      const polygonEl = document.createElementNS('http://www.w3.org/2000/svg', 'polygon');
+      polygonEl.setAttribute('points', ptsAttr);
+      polygonEl.setAttribute('fill', grp.hex);
+      polygonEl.setAttribute('fill-opacity', isSelected ? '0.26' : '0.16');
+      polygonEl.setAttribute('stroke', isSelected ? '#facc15' : grp.hex);
+      polygonEl.setAttribute('stroke-width', isSelected ? '0.55' : '0.38');
+      polygonEl.setAttribute('vector-effect', 'non-scaling-stroke');
+      polygonEl.style.strokeWidth = isSelected ? '3px' : '2px';
+      polygonEl.classList.add('poly-shape');
+
+      polygonEl.addEventListener('mousedown', (e) => {
+        if (isDrawingPoly || selectingPins || spacePressed || e.button !== 0) return;
+        e.stopPropagation();
+        selectedPolyId = poly.id;
+        selectedPinId = null;
+        renderAll();
+      });
+
+      polygonEl.addEventListener('contextmenu', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        pushUndo();
+        polygons = polygons.filter(pl => pl.id !== poly.id);
+        if (selectedPolyId === poly.id) selectedPolyId = null;
+        renderAll();
+      });
+      polygonEl.addEventListener('dblclick', (e) => {
+        if (isDrawingPoly) return;
+        e.preventDefault();
+        e.stopPropagation();
+        const pt = getNormalizedCoords(e);
+        let best = { distance: Infinity, index: 0, point: null };
+        poly.points.forEach((a, i) => {
+          const b = poly.points[(i + 1) % poly.points.length];
+          const dx = b.x - a.x, dy = b.y - a.y;
+          const t = Math.max(0, Math.min(1, ((pt.x - a.x) * dx + (pt.y - a.y) * dy) / (dx * dx + dy * dy || 1)));
+          const candidate = { x: a.x + t * dx, y: a.y + t * dy };
+          const dist = Math.hypot((candidate.x - pt.x) * targetImg.naturalWidth, (candidate.y - pt.y) * targetImg.naturalHeight);
+          if (dist < best.distance) best = { distance: dist, index: i + 1, point: candidate };
+        });
+        if (best.point && best.distance < 24) {
+          pushUndo();
+          poly.points.splice(best.index, 0, pt);
+          selectedPolyId = poly.id;
+          syncPinsToPolygons();
+          renderAll();
+        }
+      });
+
+      polySvg.appendChild(polygonEl);
+
+      // Count pins inside this polygon
+      const insideCount = pins.filter(pin => isPointInPolygon(pin, poly.points)).length;
+      const anchor = poly.labelPos || getPolygonBorderAnchor(poly.points);
+      const badge = document.createElement('div');
+      badge.className = 'poly-badge';
+      badge.style.left = (anchor.x * 100) + '%';
+      badge.style.top = (anchor.y * 100) + '%';
+      badge.style.backgroundColor = grp.hex;
+      badge.textContent = `${grp.name}: ${insideCount}`;
+      badge.addEventListener('mousedown', (e) => {
+        if (isDrawingPoly || selectingPins || spacePressed || e.button !== 0) return;
+        e.preventDefault();
+        e.stopPropagation();
+        selectedPolyId = poly.id;
+        selectedPinId = null;
+        draggingPolyLabelId = poly.id;
+        dragMoved = false;
+        renderAll();
+      });
+      container.appendChild(badge);
+
+      // Render draggable vertices when selected
+      if (isSelected) {
+        poly.points.forEach((pt, idx) => {
+          const vEl = document.createElement('div');
+          vEl.className = 'poly-vertex';
+          vEl.style.left = (pt.x * 100) + '%';
+          vEl.style.top = (pt.y * 100) + '%';
+          vEl.addEventListener('mousedown', (e) => {
+            if (selectingPins || e.button !== 0) return;
+            e.stopPropagation();
+            pushUndo();
+            draggingVertex = { polyId: poly.id, vertexIdx: idx };
+          });
+          vEl.addEventListener('contextmenu', (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            if (poly.points.length <= 3) { alert('A polygon must keep at least three vertices.'); return; }
+            pushUndo();
+            poly.points.splice(idx, 1);
+            syncPinsToPolygons();
+            renderAll();
+          });
+          container.appendChild(vEl);
+        });
+      }
+    });
+
+    // Render active draft polygon while drawing
+    if (isDrawingPoly && draftPoints.length > 0) {
+      const grp = getGroup(activeGroupId);
+      const previewPts = mouseImgPos ? [...draftPoints, mouseImgPos] : draftPoints;
+      const ptsAttr = previewPts.map(p => `${p.x * 100},${p.y * 100}`).join(' ');
+
+      const polyline = document.createElementNS('http://www.w3.org/2000/svg', 'polyline');
+      polyline.setAttribute('points', ptsAttr);
+      polyline.setAttribute('fill', grp.hex);
+      polyline.setAttribute('fill-opacity', '0.15');
+      polyline.setAttribute('stroke', grp.hex);
+      polyline.setAttribute('stroke-dasharray', '5,4');
+      polyline.style.strokeWidth = '2px';
+      polySvg.appendChild(polyline);
+
+      draftPoints.forEach((pt, idx) => {
+        const circle = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+        circle.setAttribute('cx', pt.x * 100);
+        circle.setAttribute('cy', pt.y * 100);
+        circle.setAttribute('r', idx === 0 ? '0.6' : '0.4');
+        circle.setAttribute('fill', idx === 0 ? '#facc15' : '#ffffff');
+        polySvg.appendChild(circle);
+      });
+    }
+  }
+
+  function renderPins() {
+    container.querySelectorAll('.pin').forEach(el => el.remove());
+
+    // Maintain independent counters per group
+    const groupCounters = {};
+
+    pins.forEach(pin => {
+      groupCounters[pin.groupId] = (groupCounters[pin.groupId] || 0) + 1;
+      const seqNum = groupCounters[pin.groupId];
+      const grp = getGroup(pin.groupId);
+
+      const el = document.createElement('div');
+      el.className = 'pin' + (pin.id === selectedPinId || selectedPinIds.has(pin.id) ? ' selected' : '');
+      el.style.left = (pin.x * 100) + '%';
+      el.style.top = (pin.y * 100) + '%';
+      el.style.backgroundColor = grp.hex;
+      el.textContent = seqNum;
+
+      if (pin.note) {
+        const lbl = document.createElement('div');
+        lbl.className = 'pin-label';
+        lbl.textContent = pin.note;
+        el.appendChild(lbl);
+      }
+
+      el.addEventListener('mousedown', (e) => {
+        if (isDrawingPoly || selectingPins || spacePressed || e.button !== 0) return;
+        e.stopPropagation();
+        selectedPinId = pin.id;
+        selectedPolyId = null;
+        selectedTextBoxId = null;
+        selectedPinIds.clear();
+        draggingPinId = pin.id;
+        dragMoved = false;
+        renderAll();
+      });
+
+      el.addEventListener('contextmenu', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        deletePin(pin.id);
+      });
+
+      el.addEventListener('dblclick', (e) => {
+        e.stopPropagation();
+        const updatedNote = prompt(
+          `${grp.name} #${seqNum} label (leave blank to clear):`,
+          pin.note
+        );
+        if (updatedNote !== null) {
+          pushUndo();
+          pin.note = updatedNote.trim();
+          renderAll();
+        }
+      });
+
+      container.appendChild(el);
+    });
+  }
+
+  function renderTextBoxes() {
+    container.querySelectorAll('.text-box').forEach(el => el.remove());
+    textBoxes.forEach(box => {
+      const el = document.createElement('div');
+      el.className = 'text-box' + (box.id === selectedTextBoxId ? ' selected' : '');
+      el.style.left = `${box.x * 100}%`;
+      el.style.top = `${box.y * 100}%`;
+      el.style.backgroundColor = `rgba(15,18,22,${Math.max(0.1, Math.min(1, Number(box.opacity ?? 0.72)))})`;
+      el.textContent = box.text;
+      el.addEventListener('mousedown', e => {
+        if (selectingPins || spacePressed || e.button !== 0) return;
+        e.preventDefault();
+        e.stopPropagation();
+        selectedTextBoxId = box.id;
+        selectedPinId = null;
+        selectedPolyId = null;
+        selectedPinIds.clear();
+        draggingTextBoxId = box.id;
+        dragMoved = false;
+        renderAll();
+      });
+      el.addEventListener('dblclick', e => {
+        e.stopPropagation();
+        const text = prompt('Edit text box:', box.text);
+        if (text !== null && text.trim()) {
+          pushUndo();
+          box.text = text.trim();
+          renderAll();
+        }
+      });
+      container.appendChild(el);
+    });
+  }
+
+  function updateToolControls() {
+    const count = selectedPinIds.size;
+    deleteSelectedBtn.disabled = count === 0;
+    alignHBtn.disabled = count < 2;
+    alignVBtn.disabled = count < 2;
+    distributeHBtn.disabled = count < 3;
+    distributeVBtn.disabled = count < 3;
+    finishPolyBtn.disabled = !isDrawingPoly || draftPoints.length < 3;
+    textOpacity.disabled = !selectedTextBoxId;
+    const selectedBox = textBoxes.find(box => box.id === selectedTextBoxId);
+    if (selectedBox) textOpacity.value = Math.round(Number(selectedBox.opacity ?? 0.72) * 100);
+    textOpacityValue.textContent = `${textOpacity.value}%`;
+    selectPinsBtn.classList.toggle('btn-active', selectingPins);
+  }
+
+  function renderHud() {
+    hudTotalEl.textContent = pins.length;
+    hudBreakdownEl.innerHTML = '';
+
+    groups.forEach(g => {
+      const count = pins.filter(p => p.groupId === g.id).length;
+      if (count === 0) return;
+
+      const row = document.createElement('div');
+      row.className = 'hud-row';
+      row.innerHTML = `
+        <div class="hud-row-left">
+          <span class="hud-dot" style="background:${g.hex}"></span>
+          <span>${escapeHtml(g.name)}</span>
+        </div>
+        <span class="hud-count">${count}</span>
+      `;
+      hudBreakdownEl.appendChild(row);
+    });
+  }
+
+  function escapeHtml(str) {
+    return str.replace(/[&<>"']/g, m => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m]));
+  }
+
+  function applyTransform() {
+    zoomStage.style.transform = `translate(${panX}px, ${panY}px) scale(${scale})`;
+    zoomLevelEl.textContent = `${Math.round(scale * 100)}%`;
+
+    const invScale = Math.max(0.35, Math.min(2.2, 1 / Math.pow(scale, 0.65)));
+    container.querySelectorAll('.pin').forEach(el => {
+      el.style.transform = `scale(${invScale})`;
+    });
+    container.querySelectorAll('.poly-badge').forEach(el => {
+      el.style.transform = `translate(-50%, -50%) scale(${invScale})`;
+    });
+    container.querySelectorAll('.poly-vertex').forEach(el => {
+      el.style.transform = `scale(${invScale})`;
+    });
+  }
+
+  function renderAll() {
+    renderSwatches();
+    renderPolygons();
+    renderPins();
+    renderTextBoxes();
+    renderHud();
+    updateToolControls();
+    applyTransform();
+    saveToLocalStorage();
+  }
+
+  // --- Image & Project Loading ---
+  function loadImageSource(src, resetData = true) {
+    imageDataUrl = src;
+    targetImg.src = src;
+    targetImg.onload = () => {
+      if (resetData) {
+        pins = [];
+        polygons = [];
+        textBoxes = [];
+        selectedPinIds.clear();
+        selectedTextBoxId = null;
+        undoStack = [];
+        redoStack = [];
+        selectedPinId = null;
+        selectedPolyId = null;
+      }
+      emptyState.style.display = 'none';
+      zoomStage.style.display = 'block';
+      summaryHud.style.display = 'block';
+
+      saveJsonBtn.disabled = false;
+      exportImgBtn.disabled = false;
+      polyModeBtn.disabled = false;
+      finishPolyBtn.disabled = true;
+      selectPinsBtn.disabled = false;
+      addTextBtn.disabled = false;
+      textOpacity.disabled = true;
+      zoomInBtn.disabled = false;
+      zoomOutBtn.disabled = false;
+      zoomFitBtn.disabled = false;
+      updateHistoryButtons();
+
+      fitImageToWorkspace();
+      renderAll();
+    };
+  }
+
+  function processUploadedFile(file) {
+    if (!file) return;
+    if (file.name.toLowerCase().endsWith('.json') || file.type === 'application/json') {
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        try {
+          const data = JSON.parse(ev.target.result);
+          if (!data.imageDataUrl) {
+            alert('Invalid project file: missing image data.');
+            return;
+          }
+          groups = data.groups || JSON.parse(JSON.stringify(DEFAULT_GROUPS));
+          pins = data.pins || [];
+          polygons = data.polygons || [];
+          textBoxes = data.textBoxes || [];
+          activeGroupId = data.activeGroupId || groups[0].id;
+          if (data.hudCorner) setHudCorner(data.hudCorner, false);
+          undoStack = [];
+          redoStack = [];
+          loadImageSource(data.imageDataUrl, false);
+        } catch (err) {
+          alert('Could not read project JSON file.');
+        }
+      };
+      reader.readAsText(file);
+    } else if (file.type.startsWith('image/')) {
+      const reader = new FileReader();
+      reader.onload = (ev) => loadImageSource(ev.target.result, true);
+      reader.readAsDataURL(file);
+    }
+  }
+
+  fileInput.addEventListener('change', (e) => processUploadedFile(e.target.files[0]));
+  fileInputAlt.addEventListener('change', (e) => processUploadedFile(e.target.files[0]));
+
+  // Drag and Drop Upload anywhere on workspace
+  ['dragenter', 'dragover'].forEach(evtName => {
+    workspace.addEventListener(evtName, (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      workspace.classList.add('drag-over');
+    });
+  });
+  ['dragleave', 'drop'].forEach(evtName => {
+    workspace.addEventListener(evtName, (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      workspace.classList.remove('drag-over');
+    });
+  });
+  workspace.addEventListener('drop', (e) => {
+    const file = e.dataTransfer.files[0];
+    if (file) processUploadedFile(file);
+  });
+
+  // --- Zoom & Pan ---
+  function fitImageToWorkspace() {
+    if (!targetImg.naturalWidth) return;
+    const wsRect = workspace.getBoundingClientRect();
+    const pad = 48;
+    const scaleX = Math.max(100, wsRect.width - pad) / targetImg.naturalWidth;
+    const scaleY = Math.max(100, wsRect.height - pad) / targetImg.naturalHeight;
+    scale = Math.min(1, Math.min(scaleX, scaleY));
+    panX = (wsRect.width - targetImg.naturalWidth * scale) / 2;
+    panY = (wsRect.height - targetImg.naturalHeight * scale) / 2;
+    applyTransform();
+  }
+
+  function zoomAtPoint(newScale, clientX, clientY) {
+    newScale = Math.max(MIN_SCALE, Math.min(MAX_SCALE, newScale));
+    const wsRect = workspace.getBoundingClientRect();
+    const cursorX = clientX - wsRect.left;
+    const cursorY = clientY - wsRect.top;
+    const imgX = (cursorX - panX) / scale;
+    const imgY = (cursorY - panY) / scale;
+    scale = newScale;
+    panX = cursorX - imgX * scale;
+    panY = cursorY - imgY * scale;
+    applyTransform();
+  }
+
+  workspace.addEventListener('wheel', (e) => {
+    if (!targetImg.naturalWidth) return;
+    e.preventDefault();
+    const factor = e.deltaY < 0 ? 1.15 : 1 / 1.15;
+    zoomAtPoint(scale * factor, e.clientX, e.clientY);
+  }, { passive: false });
+
+  zoomInBtn.addEventListener('click', () => {
+    const r = workspace.getBoundingClientRect();
+    zoomAtPoint(scale * 1.25, r.left + r.width / 2, r.top + r.height / 2);
+  });
+  zoomOutBtn.addEventListener('click', () => {
+    const r = workspace.getBoundingClientRect();
+    zoomAtPoint(scale / 1.25, r.left + r.width / 2, r.top + r.height / 2);
+  });
+  zoomFitBtn.addEventListener('click', fitImageToWorkspace);
+
+  workspace.addEventListener('mousedown', (e) => {
+    if (!targetImg.naturalWidth) return;
+    if (e.button === 1 || (e.button === 0 && spacePressed)) {
+      e.preventDefault();
+      isPanning = true;
+      panStartX = e.clientX - panX;
+      panStartY = e.clientY - panY;
+      workspace.classList.add('panning');
+    }
+  });
+
+  // --- Image Click & Polygon Drawing ---
+  function getNormalizedCoords(e) {
+    const rect = targetImg.getBoundingClientRect();
+    return {
+      x: Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width)),
+      y: Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height))
+    };
+  }
+
+  function finishPolygon() {
+    if (draftPoints.length >= 3) {
+      pushUndo();
+      const newPoly = {
+        id: 'poly_' + Date.now() + Math.random(),
+        groupId: activeGroupId,
+        points: [...draftPoints]
+      };
+      polygons.push(newPoly);
+      syncPinsToPolygons();
+      selectedPolyId = newPoly.id;
+      selectedPinId = null;
+    }
+    draftPoints = [];
+    mouseImgPos = null;
+    isDrawingPoly = false;
+    polyModeBtn.classList.remove('btn-active');
+    polyModeBtn.innerHTML = '&#9998; Draw Polygon';
+    renderAll();
+  }
+
+  polyModeBtn.addEventListener('click', () => {
+    isDrawingPoly = !isDrawingPoly;
+    selectingPins = false;
+    if (isDrawingPoly) { selectedPolyId = null; selectedPinIds.clear(); }
+    draftPoints = [];
+    mouseImgPos = null;
+    if (isDrawingPoly) {
+      polyModeBtn.classList.add('btn-active');
+      polyModeBtn.textContent = 'Finish Polygon (or Dbl-Click)';
+    } else {
+      polyModeBtn.classList.remove('btn-active');
+      polyModeBtn.innerHTML = '&#9998; Draw Polygon';
+    }
+    renderAll();
+  });
+
+  container.addEventListener('mousedown', (e) => {
+    if (!selectingPins || e.button !== 0 || !targetImg.naturalWidth) return;
+    e.preventDefault();
+    selectionStart = getNormalizedCoords(e);
+    selectionPath = [selectionStart];
+    selectionOutline = document.createElementNS('http://www.w3.org/2000/svg', 'polygon');
+    selectionOutline.setAttribute('fill', 'rgba(250,204,21,0.12)');
+    selectionOutline.setAttribute('stroke', '#facc15');
+    selectionOutline.setAttribute('stroke-dasharray', '1.2,0.8');
+    selectionOutline.setAttribute('vector-effect', 'non-scaling-stroke');
+    selectionOutline.style.strokeWidth = '2px';
+    polySvg.appendChild(selectionOutline);
+  });
+
+  targetImg.addEventListener('click', (e) => {
+    if (selectingPins || spacePressed || isPanning) return;
+    if (dragMoved) {
+      dragMoved = false;
+      return;
+    }
+    const pt = getNormalizedCoords(e);
+
+    if (isDrawingPoly) {
+      // Snap-close if clicking near the first vertex
+      if (draftPoints.length >= 3) {
+        const first = draftPoints[0];
+        const dx = (pt.x - first.x) * targetImg.naturalWidth * scale;
+        const dy = (pt.y - first.y) * targetImg.naturalHeight * scale;
+        if (Math.hypot(dx, dy) < 16) {
+          finishPolygon();
+          return;
+        }
+      }
+      draftPoints.push(pt);
+      renderAll();
+      return;
+    }
+
+    // Standard pin drop
+    pushUndo();
+    const newPin = {
+      id: 'pin_' + Date.now() + Math.random(),
+      x: pt.x,
+      y: pt.y,
+      groupId: activeGroupId,
+      note: ''
+    };
+    pins.push(newPin);
+    syncPinsToPolygons();
+    selectedPinId = newPin.id;
+    selectedPolyId = null;
+    renderAll();
+  });
+
+  finishPolyBtn.addEventListener('click', finishPolygon);
+
+  selectPinsBtn.addEventListener('click', () => {
+    selectingPins = !selectingPins;
+    if (selectingPins) {
+      isDrawingPoly = false;
+      draftPoints = [];
+      polyModeBtn.classList.remove('btn-active');
+      polyModeBtn.innerHTML = '&#9998; Draw Polygon';
+    }
+    selectionRect.style.display = 'none';
+    selectionStart = null;
+    selectionPath = [];
+    if (selectionOutline) selectionOutline.remove();
+    selectionOutline = null;
+    renderAll();
+  });
+
+  targetImg.addEventListener('dblclick', (e) => {
+    if (isDrawingPoly && draftPoints.length >= 3) {
+      e.stopPropagation();
+      // Remove duplicate vertex from the second click of dblclick if needed
+      finishPolygon();
+    }
+  });
+
+  // --- Mouse Move & Dragging ---
+  window.addEventListener('mousemove', (e) => {
+    if (selectionStart) {
+      const pt = getNormalizedCoords(e);
+      const last = selectionPath[selectionPath.length - 1];
+      if (Math.hypot((pt.x - last.x) * targetImg.naturalWidth, (pt.y - last.y) * targetImg.naturalHeight) > 4) selectionPath.push(pt);
+      if (selectionOutline) selectionOutline.setAttribute('points', selectionPath.map(p => `${p.x * 100},${p.y * 100}`).join(' '));
+      return;
+    }
+    if (isPanning) {
+      panX = e.clientX - panStartX;
+      panY = e.clientY - panStartY;
+      applyTransform();
+      return;
+    }
+
+    if (isDrawingPoly && draftPoints.length > 0 && targetImg.naturalWidth) {
+      mouseImgPos = getNormalizedCoords(e);
+      renderPolygons();
+    }
+
+    if (draggingPinId) {
+      if (!dragMoved) pushUndo();
+      dragMoved = true;
+      const pt = getNormalizedCoords(e);
+      const pin = pins.find(p => p.id === draggingPinId);
+      if (pin) {
+        pin.x = pt.x;
+        pin.y = pt.y;
+        syncPinsToPolygons();
+        renderAll();
+      }
+    }
+
+    if (draggingPolyLabelId) {
+      if (!dragMoved) pushUndo();
+      dragMoved = true;
+      const poly = polygons.find(pl => pl.id === draggingPolyLabelId);
+      if (poly) { poly.labelPos = getNormalizedCoords(e); renderAll(); }
+    }
+
+    if (draggingTextBoxId) {
+      if (!dragMoved) pushUndo();
+      dragMoved = true;
+      const box = textBoxes.find(item => item.id === draggingTextBoxId);
+      if (box) { const pt = getNormalizedCoords(e); box.x = pt.x; box.y = pt.y; renderAll(); }
+    }
+
+    if (draggingVertex) {
+      const pt = getNormalizedCoords(e);
+      const poly = polygons.find(pl => pl.id === draggingVertex.polyId);
+      if (poly && poly.points[draggingVertex.vertexIdx]) {
+        poly.points[draggingVertex.vertexIdx] = pt;
+        syncPinsToPolygons();
+        renderAll();
+      }
+    }
+  });
+
+  window.addEventListener('mouseup', (e) => {
+    if (selectionStart) {
+      const end = getNormalizedCoords(e);
+      const last = selectionPath[selectionPath.length - 1];
+      if (last && Math.hypot((end.x - last.x) * targetImg.naturalWidth, (end.y - last.y) * targetImg.naturalHeight) > 4) selectionPath.push(end);
+      selectedPinIds = new Set(selectionPath.length >= 3 ? pins.filter(pin => isPointInPolygon(pin, selectionPath)).map(pin => pin.id) : []);
+      selectedPinId = null;
+      selectedPolyId = null;
+      selectedTextBoxId = null;
+      selectionStart = null;
+      selectionPath = [];
+      if (selectionOutline) selectionOutline.remove();
+      selectionOutline = null;
+      selectionRect.style.display = 'none';
+      renderAll();
+    }
+    const wasNonPinDrag = !!(draggingVertex || draggingPolyLabelId || draggingTextBoxId);
+    draggingPinId = null;
+    draggingVertex = null;
+    draggingPolyLabelId = null;
+    draggingTextBoxId = null;
+    if (wasNonPinDrag) dragMoved = false;
+    if (isPanning) {
+      isPanning = false;
+      workspace.classList.remove('panning');
+    }
+  });
+
+  // --- Multi-pin actions ---
+  function getSelectedPins() { return pins.filter(pin => selectedPinIds.has(pin.id)); }
+  function updateSelectedPins(action) {
+    const chosen = getSelectedPins();
+    if (chosen.length < 2) return;
+    pushUndo();
+    action(chosen);
+    syncPinsToPolygons();
+    renderAll();
+  }
+  deleteSelectedBtn.addEventListener('click', () => {
+    if (!selectedPinIds.size) return;
+    pushUndo();
+    pins = pins.filter(pin => !selectedPinIds.has(pin.id));
+    selectedPinIds.clear();
+    selectedPinId = null;
+    renderAll();
+  });
+  alignHBtn.addEventListener('click', () => updateSelectedPins(chosen => {
+    const y = chosen.reduce((sum, pin) => sum + pin.y, 0) / chosen.length;
+    chosen.forEach(pin => { pin.y = y; });
+  }));
+  alignVBtn.addEventListener('click', () => updateSelectedPins(chosen => {
+    const x = chosen.reduce((sum, pin) => sum + pin.x, 0) / chosen.length;
+    chosen.forEach(pin => { pin.x = x; });
+  }));
+  function distributePins(axis) {
+    updateSelectedPins(chosen => {
+      const key = axis;
+      const ordered = [...chosen].sort((a, b) => a[key] - b[key]);
+      const start = ordered[0][key], end = ordered[ordered.length - 1][key];
+      ordered.forEach((pin, i) => { pin[key] = start + (end - start) * i / (ordered.length - 1); });
+    });
+  }
+  distributeHBtn.addEventListener('click', () => distributePins('x'));
+  distributeVBtn.addEventListener('click', () => distributePins('y'));
+
+  addTextBtn.addEventListener('click', () => {
+    const text = prompt('Text for the new box:');
+    if (text === null || !text.trim()) return;
+    pushUndo();
+    const box = { id: 'text_' + Date.now() + Math.random(), x: 0.5, y: 0.5, text: text.trim(), opacity: 0.72 };
+    textBoxes.push(box);
+    selectedTextBoxId = box.id;
+    selectedPinId = null;
+    selectedPolyId = null;
+    selectedPinIds.clear();
+    renderAll();
+  });
+  let opacityUndoPending = false;
+  textOpacity.addEventListener('pointerdown', () => { if (selectedTextBoxId) { pushUndo(); opacityUndoPending = true; } });
+  textOpacity.addEventListener('keydown', () => { if (selectedTextBoxId && !opacityUndoPending) { pushUndo(); opacityUndoPending = true; } });
+  textOpacity.addEventListener('input', () => {
+    textOpacityValue.textContent = `${textOpacity.value}%`;
+    const box = textBoxes.find(item => item.id === selectedTextBoxId);
+    if (box) { box.opacity = Number(textOpacity.value) / 100; renderAll(); }
+  });
+  textOpacity.addEventListener('change', () => { opacityUndoPending = false; });
+  textOpacity.addEventListener('pointerup', () => { opacityUndoPending = false; });
+
+  // --- Keyboard Shortcuts ---
+  window.addEventListener('keydown', (e) => {
+    if (document.activeElement.tagName === 'INPUT') return;
+
+    if (e.code === 'Space') {
+      spacePressed = true;
+      if (!isPanning) targetImg.style.cursor = 'grab';
+    }
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
+      e.preventDefault();
+      if (e.shiftKey) redo(); else undo();
+    }
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') {
+      e.preventDefault();
+      redo();
+    }
+    if (e.key === 'Escape') {
+      if (selectingPins) { selectingPins = false; selectionStart = null; selectionPath = []; if (selectionOutline) selectionOutline.remove(); selectionOutline = null; selectionRect.style.display = 'none'; renderAll(); }
+      if (isDrawingPoly) {
+        isDrawingPoly = false;
+        draftPoints = [];
+        polyModeBtn.classList.remove('btn-active');
+        polyModeBtn.innerHTML = '&#9998; Draw Polygon';
+        renderPolygons();
+      }
+      helpBackdrop.classList.remove('open');
+    }
+    if (e.key === 'Enter' && isDrawingPoly && draftPoints.length >= 3) {
+      finishPolygon();
+    }
+    if (e.key === 'Delete' || e.key === 'Backspace') {
+      if (selectedPinIds.size) {
+        pushUndo();
+        pins = pins.filter(pin => !selectedPinIds.has(pin.id));
+        selectedPinIds.clear();
+        renderAll();
+      } else if (selectedTextBoxId) {
+        pushUndo();
+        textBoxes = textBoxes.filter(box => box.id !== selectedTextBoxId);
+        selectedTextBoxId = null;
+        renderAll();
+      } else if (selectedPinId) deletePin(selectedPinId);
+      else if (selectedPolyId) {
+        pushUndo();
+        polygons = polygons.filter(pl => pl.id !== selectedPolyId);
+        selectedPolyId = null;
+        renderAll();
+      }
+    }
+  });
+
+  window.addEventListener('keyup', (e) => {
+    if (e.code === 'Space') {
+      spacePressed = false;
+      if (!isPanning) targetImg.style.cursor = 'crosshair';
+    }
+  });
+
+  function deletePin(id) {
+    pushUndo();
+    pins = pins.filter(p => p.id !== id);
+    selectedPinIds.delete(id);
+    if (selectedPinId === id) selectedPinId = null;
+    renderAll();
+  }
+
+  function undo() {
+    if (undoStack.length === 0) return;
+    redoStack.push(snapshotState());
+    const prev = JSON.parse(undoStack.pop());
+    groups = prev.groups;
+    pins = prev.pins;
+    polygons = prev.polygons;
+    textBoxes = prev.textBoxes || [];
+    selectedTextBoxId = null;
+    selectedPinIds.clear();
+    activeGroupId = prev.activeGroupId;
+    setHudCorner(prev.hudCorner, false);
+    updateHistoryButtons();
+    renderAll();
+  }
+
+  function redo() {
+    if (redoStack.length === 0) return;
+    undoStack.push(snapshotState());
+    const next = JSON.parse(redoStack.pop());
+    groups = next.groups;
+    pins = next.pins;
+    polygons = next.polygons;
+    textBoxes = next.textBoxes || [];
+    selectedTextBoxId = null;
+    selectedPinIds.clear();
+    activeGroupId = next.activeGroupId;
+    setHudCorner(next.hudCorner, false);
+    updateHistoryButtons();
+    renderAll();
+  }
+
+  undoBtn.addEventListener('click', undo);
+  redoBtn.addEventListener('click', redo);
+
+  // --- HUD Corner Switching ---
+  function setHudCorner(posClass, save = true) {
+    hudCorner = posClass;
+    summaryHud.classList.remove('pos-tl', 'pos-tr', 'pos-bl', 'pos-br');
+    summaryHud.classList.add(posClass);
+    document.querySelectorAll('.corner-btn').forEach(btn => {
+      btn.classList.toggle('active', btn.dataset.pos === posClass);
+    });
+    if (save) saveToLocalStorage();
+  }
+
+  document.querySelectorAll('.corner-btn').forEach(btn => {
+    btn.addEventListener('click', () => setHudCorner(btn.dataset.pos, true));
+  });
+
+  // --- Save Project (.json) ---
+  saveJsonBtn.addEventListener('click', () => {
+    if (!imageDataUrl) return;
+    const payload = {
+      version: 4,
+      savedAt: new Date().toISOString(),
+      groups,
+      pins,
+      polygons,
+      textBoxes,
+      activeGroupId,
+      hudCorner,
+      imageDataUrl
+    };
+    const blob = new Blob([JSON.stringify(payload)], { type: 'application/json' });
+    const link = document.createElement('a');
+    link.download = `pin-counter-project-${pins.length}-pins.json`;
+    link.href = URL.createObjectURL(blob);
+    link.click();
+  });
+
+  // --- Export Annotated JPEG (with Polygons, Pins & 50% Opacity Summary Box) ---
+  exportImgBtn.addEventListener('click', () => {
+    const canvas = document.createElement('canvas');
+    const ctx = canvas.getContext('2d');
+    const W = targetImg.naturalWidth;
+    const H = targetImg.naturalHeight;
+    canvas.width = W;
+    canvas.height = H;
+
+    ctx.drawImage(targetImg, 0, 0);
+    const s = Math.max(1, W / 1100);
+
+    // 1. Draw Polygons
+    polygons.forEach(poly => {
+      const grp = getGroup(poly.groupId);
+      ctx.beginPath();
+      poly.points.forEach((pt, i) => {
+        if (i === 0) ctx.moveTo(pt.x * W, pt.y * H);
+        else ctx.lineTo(pt.x * W, pt.y * H);
+      });
+      ctx.closePath();
+      ctx.fillStyle = hexToRgba(grp.hex, 0.20);
+      ctx.fill();
+      ctx.lineWidth = 3 * s;
+      ctx.strokeStyle = grp.hex;
+      ctx.stroke();
+
+      // Polygon count badge
+      const insideCount = pins.filter(pin => isPointInPolygon(pin, poly.points)).length;
+      const anchor = poly.labelPos || getPolygonBorderAnchor(poly.points);
+      const badgeText = `${grp.name}: ${insideCount}`;
+      ctx.font = `bold ${Math.round(13 * s)}px sans-serif`;
+      const tw = ctx.measureText(badgeText).width;
+      const bw = tw + 16 * s;
+      const bh = 22 * s;
+      const bx = anchor.x * W - bw / 2;
+      const by = anchor.y * H - bh / 2;
+
+      roundRect(ctx, bx, by, bw, bh, 11 * s);
+      ctx.fillStyle = grp.hex;
+      ctx.fill();
+      ctx.lineWidth = 1.5 * s;
+      ctx.strokeStyle = '#ffffff';
+      ctx.stroke();
+
+      ctx.fillStyle = '#ffffff';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(badgeText, anchor.x * W, anchor.y * H);
+    });
+
+    // 2. Draw Pins (independent numbering per group)
+    const groupCounters = {};
+    const radius = 14 * s;
+
+    pins.forEach(pin => {
+      groupCounters[pin.groupId] = (groupCounters[pin.groupId] || 0) + 1;
+      const seqNum = groupCounters[pin.groupId];
+      const grp = getGroup(pin.groupId);
+      const cx = pin.x * W;
+      const cy = pin.y * H;
+
+      ctx.beginPath();
+      ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+      ctx.fillStyle = grp.hex;
+      ctx.fill();
+      ctx.lineWidth = 2.5 * s;
+      ctx.strokeStyle = '#ffffff';
+      ctx.stroke();
+
+      ctx.fillStyle = '#ffffff';
+      ctx.font = `bold ${Math.round(13 * s)}px sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(String(seqNum), cx, cy);
+
+      if (pin.note) {
+        ctx.font = `${Math.round(12 * s)}px sans-serif`;
+        const noteW = ctx.measureText(pin.note).width;
+        const pad = 4 * s;
+        const boxY = cy + radius + 4 * s;
+        ctx.fillStyle = 'rgba(15, 18, 22, 0.85)';
+        ctx.fillRect(cx - noteW / 2 - pad, boxY, noteW + pad * 2, 18 * s);
+        ctx.fillStyle = '#ffffff';
+        ctx.textBaseline = 'top';
+        ctx.fillText(pin.note, cx, boxY + 2 * s);
+      }
+    });
+
+    // 3. Draw movable text boxes. Their bounds grow to fit the text.
+    textBoxes.forEach(box => {
+      const pad = 8 * s, lineH = 18 * s, maxW = W * 0.8;
+      ctx.font = `${Math.round(14 * s)}px sans-serif`;
+      const lines = [];
+      String(box.text).split('\n').forEach(paragraph => {
+        let line = '';
+        paragraph.split(/\s+/).forEach(word => {
+          const candidate = line ? `${line} ${word}` : word;
+          if (line && ctx.measureText(candidate).width > maxW - 2 * pad) { lines.push(line); line = word; }
+          else line = candidate;
+        });
+        lines.push(line);
+      });
+      const bw = Math.min(maxW, Math.max(24 * s, ...lines.map(line => ctx.measureText(line).width)) + 2 * pad);
+      const bh = Math.max(lineH + 2 * pad, lines.length * lineH + 2 * pad);
+      const bx = Math.max(0, Math.min(W - bw, box.x * W));
+      const by = Math.max(0, Math.min(H - bh, box.y * H));
+      roundRect(ctx, bx, by, bw, bh, 5 * s);
+      ctx.fillStyle = `rgba(15,18,22,${Math.max(0.1, Math.min(1, Number(box.opacity ?? 0.72)))})`;
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(255,255,255,0.65)';
+      ctx.lineWidth = s;
+      ctx.stroke();
+      ctx.fillStyle = '#ffffff';
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'top';
+      lines.forEach((line, i) => ctx.fillText(line, bx + pad, by + pad + i * lineH));
+    });
+
+    // 4. Bake 50% Opacity Summary HUD into Selected Corner
+    const activeGroups = groups
+      .map(g => ({ ...g, count: pins.filter(p => p.groupId === g.id).length }))
+      .filter(g => g.count > 0);
+
+    const pad = 14 * s;
+    const rowH = 22 * s;
+    const headerH = 28 * s;
+    const boxW = 215 * s;
+    const boxH = headerH + (activeGroups.length * rowH) + pad * 1.4;
+    const margin = 18 * s;
+
+    let hx = margin, hy = margin;
+    if (hudCorner === 'pos-tr') { hx = W - boxW - margin; hy = margin; }
+    else if (hudCorner === 'pos-bl') { hx = margin; hy = H - boxH - margin; }
+    else if (hudCorner === 'pos-br') { hx = W - boxW - margin; hy = H - boxH - margin; }
+
+    roundRect(ctx, hx, hy, boxW, boxH, 10 * s);
+    ctx.fillStyle = 'rgba(15, 18, 24, 0.50)';
+    ctx.fill();
+    ctx.lineWidth = 1.5 * s;
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.45)';
+    ctx.stroke();
+
+    // HUD Title
+    ctx.fillStyle = '#ffffff';
+    ctx.font = `bold ${Math.round(14 * s)}px sans-serif`;
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(`TOTAL: ${pins.length}`, hx + pad, hy + pad + 6 * s);
+
+    // Divider line
+    ctx.beginPath();
+    ctx.moveTo(hx + pad, hy + headerH + 4 * s);
+    ctx.lineTo(hx + boxW - pad, hy + headerH + 4 * s);
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.35)';
+    ctx.stroke();
+
+    // HUD Rows
+    activeGroups.forEach((g, idx) => {
+      const ry = hy + headerH + 16 * s + idx * rowH;
+
+      // Color dot
+      ctx.beginPath();
+      ctx.arc(hx + pad + 6 * s, ry, 5.5 * s, 0, Math.PI * 2);
+      ctx.fillStyle = g.hex;
+      ctx.fill();
+      ctx.lineWidth = 1 * s;
+      ctx.strokeStyle = '#ffffff';
+      ctx.stroke();
+
+      // Label
+      ctx.fillStyle = '#ffffff';
+      ctx.font = `${Math.round(13 * s)}px sans-serif`;
+      ctx.textAlign = 'left';
+      ctx.fillText(g.name, hx + pad + 18 * s, ry);
+
+      // Count
+      ctx.font = `bold ${Math.round(13 * s)}px sans-serif`;
+      ctx.textAlign = 'right';
+      ctx.fillText(String(g.count), hx + boxW - pad, ry);
+    });
+
+    const link = document.createElement('a');
+    link.download = `annotated-tally-${pins.length}-pins.jpg`;
+    link.href = canvas.toDataURL('image/jpeg', 0.92);
+    link.click();
+  });
+
+  function hexToRgba(hex, alpha) {
+    const r = parseInt(hex.slice(1, 3), 16);
+    const g = parseInt(hex.slice(3, 5), 16);
+    const b = parseInt(hex.slice(5, 7), 16);
+    return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+  }
+
+  function roundRect(ctx, x, y, w, h, r) {
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.arcTo(x + w, y, x + w, y + h, r);
+    ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r);
+    ctx.arcTo(x, y, x + w, y, r);
+    ctx.closePath();
+  }
+
+  // --- Reset All & Help Popover ---
+  resetAllBtn.addEventListener('click', () => {
+    if (!confirm('Reset everything? This will clear the current image, all pins, polygons, custom group names, and browser auto-save data.')) return;
+    localStorage.removeItem(STORAGE_KEY);
+    groups = JSON.parse(JSON.stringify(DEFAULT_GROUPS));
+    activeGroupId = groups[0].id;
+    pins = [];
+    polygons = [];
+    textBoxes = [];
+    selectedPinIds.clear();
+    selectedTextBoxId = null;
+    selectingPins = false;
+    undoStack = [];
+    redoStack = [];
+    selectedPinId = null;
+    selectedPolyId = null;
+    isDrawingPoly = false;
+    draftPoints = [];
+    selectingPins = false;
+    selectionStart = null;
+    selectionPath = [];
+    if (selectionOutline) selectionOutline.remove();
+    selectionOutline = null;
+    polyModeBtn.classList.remove('btn-active');
+    polyModeBtn.innerHTML = '&#9998; Draw Polygon';
+    imageDataUrl = null;
+    targetImg.src = '';
+
+    zoomStage.style.display = 'none';
+    summaryHud.style.display = 'none';
+    emptyState.style.display = 'block';
+
+    saveJsonBtn.disabled = true;
+    exportImgBtn.disabled = true;
+    polyModeBtn.disabled = true;
+    finishPolyBtn.disabled = true;
+    selectPinsBtn.disabled = true;
+    deleteSelectedBtn.disabled = true;
+    alignHBtn.disabled = true;
+    alignVBtn.disabled = true;
+    distributeHBtn.disabled = true;
+    distributeVBtn.disabled = true;
+    addTextBtn.disabled = true;
+    textOpacity.disabled = true;
+    zoomInBtn.disabled = true;
+    zoomOutBtn.disabled = true;
+    zoomFitBtn.disabled = true;
+    updateHistoryButtons();
+    renderSwatches();
+  });
+
+  helpBtn.addEventListener('click', () => helpBackdrop.classList.add('open'));
+  closeHelpBtn.addEventListener('click', () => helpBackdrop.classList.remove('open'));
+  helpBackdrop.addEventListener('click', (e) => {
+    if (e.target === helpBackdrop) helpBackdrop.classList.remove('open');
+  });
+
+  // Boot
+  renderSwatches();
+  loadFromLocalStorage();
+</script>
+</body>
+</html>
