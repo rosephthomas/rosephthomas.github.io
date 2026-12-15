@@ -440,7 +440,7 @@
       &#9998; Draw Polygon
     </button>
     <button class="btn btn-primary" id="finish-poly-btn" disabled title="Commit the polygon being drawn">Finish Polygon</button>
-    <button class="btn" id="select-pins-btn" disabled title="Drag a freeform lasso around pins to select multiple">Lasso Pins</button>
+    <button class="btn" id="select-pins-btn" disabled title="Lasso pins, then drag any selected pin to move the group">Lasso Pins</button>
     <button class="btn btn-danger" id="delete-selected-btn" disabled title="Delete all selected pins">Delete Selected</button>
     <button class="btn" id="align-h-btn" disabled title="Align selected pins to the same horizontal line">Align H</button>
     <button class="btn" id="align-v-btn" disabled title="Align selected pins to the same vertical line">Align V</button>
@@ -515,8 +515,8 @@
       <li><strong>Independent Color Counters:</strong> Click a color swatch in the top bar to switch groups. Each color maintains its own independent <code>1, 2, 3...</code> counter. Click the pencil icon next to a color to rename it.</li>
       <li><strong>Drop, Move &amp; Edit Pins:</strong> Left-click the image to drop a pin. Drag any pin to move it. Double-click a pin to add a text note. Right-click (or press <code>Delete</code>) to remove a pin and auto-renumber that group.</li>
       <li><strong>Polygon Grouping:</strong> Click <strong>Draw Polygon</strong>, click points around a cluster of pins, then use <strong>Finish Polygon</strong>, double-click, or click the first point. Drag its label to reposition it.</li>
-      <li><strong>Edit / Delete Polygons:</strong> Click a boundary to select it. Drag white vertices to reshape; double-click an edge to add a vertex; right-click a vertex to remove one (at least three remain). Press <code>Delete</code> to remove the boundary.</li>
-      <li><strong>Multi-select &amp; Arrange:</strong> Click <strong>Lasso Pins</strong> and draw around pins. Use Align/Distribute or Delete Selected. Click Select Pins again to return to pin placement.</li>
+      <li><strong>Edit / Delete Polygons:</strong> Click a boundary to select it. Drag white vertices to reshape; double-click within about 32 screen pixels of an edge to add a vertex; right-click a vertex to remove one (at least three remain). Press <code>Delete</code> to remove the boundary.</li>
+      <li><strong>Multi-select &amp; Arrange:</strong> Click <strong>Lasso Pins</strong> and draw around pins. Drag any selected pin to move the whole group. Use Align/Distribute or Delete Selected. Click Lasso Pins again to return to normal pin placement.</li>
       <li><strong>Text Boxes:</strong> Add a movable text box with <strong>+ Text Box</strong>; drag it, double-click to edit, and use the opacity slider for its background. Select a box to change its opacity; press <code>Delete</code> to remove it.</li>
       <li><strong>Zoom &amp; Pan:</strong> Scroll the mouse wheel to zoom at your cursor. Hold <code>Space + Drag</code> (or Middle-Click Drag) to pan around.</li>
       <li><strong>Floating Summary &amp; Auto-Save:</strong> Use the 4 corner squares on the translucent summary box to move it out of the way. Your work auto-saves to browser storage on every change.</li>
@@ -554,6 +554,7 @@
   let selectionPath = [];
   let selectionOutline = null;
   let draggingPinId = null;
+  let draggingPinGroup = null; // { start: {x,y}, pins: [{id,x,y}] }
   let draggingVertex = null; // { polyId, vertexIdx }
   let draggingPolyLabelId = null;
   let draggingTextBoxId = null;
@@ -810,29 +811,6 @@
         if (selectedPolyId === poly.id) selectedPolyId = null;
         renderAll();
       });
-      polygonEl.addEventListener('dblclick', (e) => {
-        if (isDrawingPoly) return;
-        e.preventDefault();
-        e.stopPropagation();
-        const pt = getNormalizedCoords(e);
-        let best = { distance: Infinity, index: 0, point: null };
-        poly.points.forEach((a, i) => {
-          const b = poly.points[(i + 1) % poly.points.length];
-          const dx = b.x - a.x, dy = b.y - a.y;
-          const t = Math.max(0, Math.min(1, ((pt.x - a.x) * dx + (pt.y - a.y) * dy) / (dx * dx + dy * dy || 1)));
-          const candidate = { x: a.x + t * dx, y: a.y + t * dy };
-          const dist = Math.hypot((candidate.x - pt.x) * targetImg.naturalWidth, (candidate.y - pt.y) * targetImg.naturalHeight);
-          if (dist < best.distance) best = { distance: dist, index: i + 1, point: candidate };
-        });
-        if (best.point && best.distance < 24) {
-          pushUndo();
-          poly.points.splice(best.index, 0, pt);
-          selectedPolyId = poly.id;
-          syncPinsToPolygons();
-          renderAll();
-        }
-      });
-
       polySvg.appendChild(polygonEl);
 
       // Count pins inside this polygon
@@ -935,7 +913,18 @@
       }
 
       el.addEventListener('mousedown', (e) => {
-        if (isDrawingPoly || selectingPins || spacePressed || e.button !== 0) return;
+        if (isDrawingPoly || spacePressed || e.button !== 0) return;
+        if (selectedPinIds.has(pin.id)) {
+          e.preventDefault();
+          e.stopPropagation();
+          draggingPinGroup = {
+            start: getNormalizedCoords(e),
+            pins: getSelectedPins().map(item => ({ id: item.id, x: item.x, y: item.y }))
+          };
+          dragMoved = false;
+          return;
+        }
+        if (selectingPins) return;
         e.stopPropagation();
         selectedPinId = pin.id;
         selectedPolyId = null;
@@ -1263,7 +1252,7 @@
   });
 
   container.addEventListener('mousedown', (e) => {
-    if (!selectingPins || e.button !== 0 || !targetImg.naturalWidth) return;
+    if (!selectingPins || spacePressed || e.button !== 0 || !targetImg.naturalWidth) return;
     e.preventDefault();
     selectionStart = getNormalizedCoords(e);
     selectionPath = [selectionStart];
@@ -1274,6 +1263,37 @@
     selectionOutline.setAttribute('vector-effect', 'non-scaling-stroke');
     selectionOutline.style.strokeWidth = '2px';
     polySvg.appendChild(selectionOutline);
+  });
+
+  // Double-click close to an edge of the selected polygon to add a vertex.
+  // Measure distance in rendered screen pixels so the hit area stays usable at every zoom.
+  container.addEventListener('dblclick', (e) => {
+    if (isDrawingPoly || !selectedPolyId) return;
+    if (e.target.closest('.pin, .pin-label, .poly-badge, .poly-vertex, .text-box')) return;
+    const poly = polygons.find(item => item.id === selectedPolyId);
+    if (!poly || poly.points.length < 3) return;
+    const rect = targetImg.getBoundingClientRect();
+    const px = e.clientX - rect.left, py = e.clientY - rect.top;
+    let best = { distance: Infinity, index: 0, point: null };
+    poly.points.forEach((a, i) => {
+      const b = poly.points[(i + 1) % poly.points.length];
+      const ax = a.x * rect.width, ay = a.y * rect.height;
+      const bx = b.x * rect.width, by = b.y * rect.height;
+      const dx = bx - ax, dy = by - ay;
+      const t = Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / (dx * dx + dy * dy || 1)));
+      const distance = Math.hypot(px - (ax + t * dx), py - (ay + t * dy));
+      if (distance < best.distance) {
+        best = { distance, index: i + 1, point: { x: a.x + t * (b.x - a.x), y: a.y + t * (b.y - a.y) } };
+      }
+    });
+    if (best.point && best.distance <= 32) {
+      e.preventDefault();
+      e.stopPropagation();
+      pushUndo();
+      poly.points.splice(best.index, 0, best.point);
+      syncPinsToPolygons();
+      renderAll();
+    }
   });
 
   targetImg.addEventListener('click', (e) => {
@@ -1363,6 +1383,20 @@
       renderPolygons();
     }
 
+    if (draggingPinGroup) {
+      if (!dragMoved) pushUndo();
+      dragMoved = true;
+      const pt = getNormalizedCoords(e);
+      const dx = pt.x - draggingPinGroup.start.x;
+      const dy = pt.y - draggingPinGroup.start.y;
+      draggingPinGroup.pins.forEach(start => {
+        const pin = pins.find(item => item.id === start.id);
+        if (pin) { pin.x = Math.max(0, Math.min(1, start.x + dx)); pin.y = Math.max(0, Math.min(1, start.y + dy)); }
+      });
+      syncPinsToPolygons();
+      renderAll();
+    }
+
     if (draggingPinId) {
       if (!dragMoved) pushUndo();
       dragMoved = true;
@@ -1417,8 +1451,9 @@
       selectionRect.style.display = 'none';
       renderAll();
     }
-    const wasNonPinDrag = !!(draggingVertex || draggingPolyLabelId || draggingTextBoxId);
+    const wasNonPinDrag = !!(draggingPinGroup || draggingVertex || draggingPolyLabelId || draggingTextBoxId);
     draggingPinId = null;
+    draggingPinGroup = null;
     draggingVertex = null;
     draggingPolyLabelId = null;
     draggingTextBoxId = null;
