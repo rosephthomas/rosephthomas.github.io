@@ -70,8 +70,12 @@
 
     .swatch-list {
       display: flex;
+      flex-wrap: wrap;
       align-items: center;
       gap: 6px;
+      max-width: min(65vw, 780px);
+      max-height: 76px;
+      overflow: auto;
     }
     .swatch-item {
       display: flex;
@@ -293,6 +297,20 @@
       user-select: none;
     }
     .text-box.selected { outline: 3px solid #facc15; }
+    .leader-handle {
+      position: absolute;
+      width: 16px;
+      height: 16px;
+      margin-left: -8px;
+      margin-top: -8px;
+      border: 2px solid #fff;
+      border-radius: 50%;
+      background: #facc15;
+      box-shadow: 0 1px 5px rgba(0,0,0,0.8);
+      cursor: move;
+      z-index: 15;
+    }
+    .leader-handle:hover { transform: scale(1.25); }
     #selection-rect {
       position: absolute;
       display: none;
@@ -456,6 +474,7 @@
   <!-- Color / Group Selector -->
   <div class="group-box">
     <div class="swatch-list" id="swatch-list"></div>
+    <button class="btn btn-primary" id="add-group-btn" title="Add another independent pin group">+ Group</button>
   </div>
   <div class="group-box color-editor" title="Customize the active pin group. Use the color picker, a hex value, or RGB channels.">
     <span class="color-editor-title">Group color</span>
@@ -479,6 +498,7 @@
     <button class="btn" id="distribute-h-btn" disabled title="Evenly distribute 3+ selected pins horizontally">Distribute H</button>
     <button class="btn" id="distribute-v-btn" disabled title="Evenly distribute 3+ selected pins vertically">Distribute V</button>
     <button class="btn" id="add-text-btn" disabled title="Add a movable text box to the image">+ Text Box</button>
+    <button class="btn" id="text-leader-btn" disabled title="Add or remove a leader line for the selected text box">Add Leader</button>
     <label class="tool-control" title="Background opacity for the selected text box">Text opacity
       <input id="text-opacity" type="range" min="10" max="100" value="72" disabled />
       <span id="text-opacity-value">72%</span>
@@ -544,12 +564,12 @@
     </h3>
     <ul>
       <li><strong>Upload / Drag &amp; Drop:</strong> Drop any JPEG/PNG onto the screen, or load a saved <code>.json</code> project file.</li>
-      <li><strong>Groups &amp; Colors:</strong> Click a swatch to switch groups and use the adjacent color picker, hex field, or RGB fields to customize that group's color. Each group has an independent <code>1, 2, 3...</code> counter; click its pencil icon to rename it.</li>
+      <li><strong>Groups &amp; Colors:</strong> Start with Blue, Orange, Green, and Brown. Use <strong>+ Group</strong> to add more; click a swatch to switch groups and use the adjacent picker, hex, or RGB fields to customize a color. Each group has an independent counter; click its pencil icon to rename it.</li>
       <li><strong>Drop, Move &amp; Edit Pins:</strong> Left-click the image to drop a pin. Drag any pin to move it. Double-click a pin to add a text note. Right-click (or press <code>Delete</code>) to remove a pin and auto-renumber that group.</li>
       <li><strong>Polygon Grouping:</strong> Click <strong>Draw Polygon</strong>, click points around a cluster of pins, then use <strong>Finish Polygon</strong>, double-click, or click the first point. Drag its label to reposition it.</li>
       <li><strong>Edit / Delete Polygons:</strong> Click a boundary to select it. Drag white vertices to reshape; click the green <strong>+</strong> handles on edges to add vertices (or double-click near an edge); right-click a vertex to remove one (at least three remain). Press <code>Delete</code> to remove the boundary.</li>
       <li><strong>Multi-select &amp; Arrange:</strong> Click <strong>Lasso Pins</strong> and draw around pins. Drag any selected pin to move the whole group. Use Align/Distribute or Delete Selected. Click Lasso Pins again to return to normal pin placement.</li>
-      <li><strong>Text Boxes:</strong> Add a movable text box with <strong>+ Text Box</strong>; drag it, double-click to edit, and use the opacity slider for its background. Select a box to change its opacity; press <code>Delete</code> to remove it.</li>
+      <li><strong>Text Boxes:</strong> Add a movable text box with <strong>+ Text Box</strong>; drag it, double-click to edit, and use the opacity slider for its background. Select a box and click <strong>Add Leader</strong>, then click the target point; drag the endpoint to adjust it. Press <code>Delete</code> to remove a selected box.</li>
       <li><strong>Zoom &amp; Pan:</strong> Scroll the mouse wheel to zoom at your cursor. Hold <code>Space + Drag</code> (or Middle-Click Drag) to pan around.</li>
       <li><strong>Floating Summary &amp; Auto-Save:</strong> Use the 4 corner squares on the translucent summary box to move it out of the way. Your work auto-saves to browser storage on every change.</li>
     </ul>
@@ -560,13 +580,12 @@
   const STORAGE_KEY = 'image_pin_counter_v3_state';
 
   const DEFAULT_GROUPS = [
-    { id: 'red', name: 'Red', hex: '#ef4444' },
     { id: 'blue', name: 'Blue', hex: '#3b82f6' },
-    { id: 'green', name: 'Green', hex: '#10b981' },
     { id: 'orange', name: 'Orange', hex: '#f97316' },
-    { id: 'purple', name: 'Purple', hex: '#a855f7' },
-    { id: 'cyan', name: 'Cyan', hex: '#06b6d4' }
+    { id: 'green', name: 'Green', hex: '#22c55e' },
+    { id: 'brown', name: 'Brown', hex: '#8b5a2b' }
   ];
+  const EXTRA_GROUP_COLORS = ['#a855f7', '#06b6d4', '#ec4899', '#eab308', '#ef4444', '#6366f1', '#14b8a6', '#84cc16', '#f43f5e', '#0ea5e9'];
 
   let groups = JSON.parse(JSON.stringify(DEFAULT_GROUPS));
   let activeGroupId = groups[0].id;
@@ -590,6 +609,8 @@
   let draggingVertex = null; // { polyId, vertexIdx }
   let draggingPolyLabelId = null;
   let draggingTextBoxId = null;
+  let draggingLeaderBoxId = null;
+  let leaderTargetBoxId = null;
   let dragMoved = false;
 
   // Polygon Drawing State
@@ -620,6 +641,7 @@
   const targetImg = document.getElementById('target-img');
   const polySvg = document.getElementById('poly-svg');
   const swatchListEl = document.getElementById('swatch-list');
+  const addGroupBtn = document.getElementById('add-group-btn');
   const groupColorPicker = document.getElementById('group-color-picker');
   const groupColorHex = document.getElementById('group-color-hex');
   const groupColorR = document.getElementById('group-color-r');
@@ -643,6 +665,7 @@
   const distributeHBtn = document.getElementById('distribute-h-btn');
   const distributeVBtn = document.getElementById('distribute-v-btn');
   const addTextBtn = document.getElementById('add-text-btn');
+  const textLeaderBtn = document.getElementById('text-leader-btn');
   const textOpacity = document.getElementById('text-opacity');
   const textOpacityValue = document.getElementById('text-opacity-value');
   const undoBtn = document.getElementById('undo-btn');
@@ -813,6 +836,34 @@
     });
     updateColorEditor();
   }
+
+  function hslToHex(h, s, l) {
+    const c = (1 - Math.abs(2 * l - 1)) * s;
+    const x = c * (1 - Math.abs((h / 60) % 2 - 1));
+    const m = l - c / 2;
+    const [r, g, b] = h < 60 ? [c, x, 0] : h < 120 ? [x, c, 0] : h < 180 ? [0, c, x] : h < 240 ? [0, x, c] : h < 300 ? [x, 0, c] : [c, 0, x];
+    return '#' + [r, g, b].map(v => Math.round((v + m) * 255).toString(16).padStart(2, '0')).join('');
+  }
+  function getNextGroupColor() {
+    const extraIndex = Math.max(0, groups.length - DEFAULT_GROUPS.length);
+    if (extraIndex < EXTRA_GROUP_COLORS.length) return EXTRA_GROUP_COLORS[extraIndex];
+    return hslToHex((extraIndex * 137.508) % 360, 0.72, 0.52);
+  }
+  addGroupBtn.addEventListener('click', () => {
+    pushUndo();
+    const group = {
+      id: `group_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+      name: `Group ${groups.length + 1}`,
+      hex: getNextGroupColor()
+    };
+    groups.push(group);
+    activeGroupId = group.id;
+    selectedPinId = null;
+    selectedPolyId = null;
+    selectedTextBoxId = null;
+    selectedPinIds.clear();
+    renderAll();
+  });
 
   function normalizeHexColor(value) {
     let hex = String(value || '').trim().replace(/^#/, '');
@@ -1100,6 +1151,37 @@
         }
       });
       container.appendChild(el);
+
+      if (box.leaderTo) {
+        const imageRect = targetImg.getBoundingClientRect();
+        const boxRect = el.getBoundingClientRect();
+        const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+        line.setAttribute('x1', ((boxRect.left + boxRect.width / 2 - imageRect.left) / imageRect.width) * 100);
+        line.setAttribute('y1', ((boxRect.top + boxRect.height / 2 - imageRect.top) / imageRect.height) * 100);
+        line.setAttribute('x2', box.leaderTo.x * 100);
+        line.setAttribute('y2', box.leaderTo.y * 100);
+        line.setAttribute('stroke', '#facc15');
+        line.setAttribute('stroke-width', '2.5');
+        line.setAttribute('vector-effect', 'non-scaling-stroke');
+        line.classList.add('leader-line');
+        polySvg.appendChild(line);
+
+        if (box.id === selectedTextBoxId) {
+          const handle = document.createElement('div');
+          handle.className = 'leader-handle';
+          handle.title = 'Drag to move the leader line endpoint';
+          handle.style.left = `${box.leaderTo.x * 100}%`;
+          handle.style.top = `${box.leaderTo.y * 100}%`;
+          handle.addEventListener('mousedown', e => {
+            if (e.button !== 0) return;
+            e.preventDefault();
+            e.stopPropagation();
+            draggingLeaderBoxId = box.id;
+            dragMoved = false;
+          });
+          container.appendChild(handle);
+        }
+      }
     });
   }
 
@@ -1113,6 +1195,11 @@
     finishPolyBtn.disabled = !isDrawingPoly || draftPoints.length < 3;
     textOpacity.disabled = !selectedTextBoxId;
     const selectedBox = textBoxes.find(box => box.id === selectedTextBoxId);
+    textLeaderBtn.disabled = !selectedBox;
+    if (!selectedBox) textLeaderBtn.textContent = 'Add Leader';
+    else if (leaderTargetBoxId === selectedBox.id) textLeaderBtn.textContent = 'Click Target…';
+    else textLeaderBtn.textContent = selectedBox.leaderTo ? 'Remove Leader' : 'Add Leader';
+    textLeaderBtn.classList.toggle('btn-active', !!selectedBox && leaderTargetBoxId === selectedBox.id);
     if (selectedBox) textOpacity.value = Math.round(Number(selectedBox.opacity ?? 0.72) * 100);
     textOpacityValue.textContent = `${textOpacity.value}%`;
     selectPinsBtn.classList.toggle('btn-active', selectingPins);
@@ -1172,6 +1259,8 @@
 
   // --- Image & Project Loading ---
   function loadImageSource(src, resetData = true) {
+    leaderTargetBoxId = null;
+    container.style.cursor = '';
     imageDataUrl = src;
     targetImg.src = src;
     targetImg.onload = () => {
@@ -1181,6 +1270,7 @@
         textBoxes = [];
         selectedPinIds.clear();
         selectedTextBoxId = null;
+        leaderTargetBoxId = null;
         undoStack = [];
         redoStack = [];
         selectedPinId = null;
@@ -1324,6 +1414,24 @@
       y: Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height))
     };
   }
+
+  container.addEventListener('mousedown', (e) => {
+    if (leaderTargetBoxId) e.stopPropagation();
+  }, true);
+
+  container.addEventListener('click', (e) => {
+    if (!leaderTargetBoxId) return;
+    if (e.target.closest('.text-box')) { e.preventDefault(); e.stopPropagation(); return; }
+    const box = textBoxes.find(item => item.id === leaderTargetBoxId);
+    if (!box) { leaderTargetBoxId = null; container.style.cursor = ''; return; }
+    e.preventDefault();
+    e.stopPropagation();
+    pushUndo();
+    box.leaderTo = getNormalizedCoords(e);
+    leaderTargetBoxId = null;
+    container.style.cursor = '';
+    renderAll();
+  }, true);
 
   function finishPolygon() {
     if (draftPoints.length >= 3) {
@@ -1535,6 +1643,13 @@
       if (box) { const pt = getNormalizedCoords(e); box.x = pt.x; box.y = pt.y; renderAll(); }
     }
 
+    if (draggingLeaderBoxId) {
+      if (!dragMoved) pushUndo();
+      dragMoved = true;
+      const box = textBoxes.find(item => item.id === draggingLeaderBoxId);
+      if (box) { box.leaderTo = getNormalizedCoords(e); renderAll(); }
+    }
+
     if (draggingVertex) {
       const pt = getNormalizedCoords(e);
       const poly = polygons.find(pl => pl.id === draggingVertex.polyId);
@@ -1562,12 +1677,13 @@
       selectionRect.style.display = 'none';
       renderAll();
     }
-    const wasNonPinDrag = !!(draggingPinGroup || draggingVertex || draggingPolyLabelId || draggingTextBoxId);
+    const wasNonPinDrag = !!(draggingPinGroup || draggingVertex || draggingPolyLabelId || draggingTextBoxId || draggingLeaderBoxId);
     draggingPinId = null;
     draggingPinGroup = null;
     draggingVertex = null;
     draggingPolyLabelId = null;
     draggingTextBoxId = null;
+    draggingLeaderBoxId = null;
     if (wasNonPinDrag) dragMoved = false;
     if (isPanning) {
       isPanning = false;
@@ -1612,6 +1728,26 @@
   distributeHBtn.addEventListener('click', () => distributePins('x'));
   distributeVBtn.addEventListener('click', () => distributePins('y'));
 
+  textLeaderBtn.addEventListener('click', () => {
+    const box = textBoxes.find(item => item.id === selectedTextBoxId);
+    if (!box) return;
+    if (leaderTargetBoxId === box.id) {
+      leaderTargetBoxId = null;
+      container.style.cursor = '';
+      renderAll();
+      return;
+    }
+    if (box.leaderTo) {
+      pushUndo();
+      delete box.leaderTo;
+      renderAll();
+      return;
+    }
+    leaderTargetBoxId = box.id;
+    container.style.cursor = 'crosshair';
+    updateToolControls();
+  });
+
   addTextBtn.addEventListener('click', () => {
     const text = prompt('Text for the new box:');
     if (text === null || !text.trim()) return;
@@ -1652,6 +1788,7 @@
       redo();
     }
     if (e.key === 'Escape') {
+      if (leaderTargetBoxId) { leaderTargetBoxId = null; container.style.cursor = ''; renderAll(); }
       if (selectingPins) { selectingPins = false; selectionStart = null; selectionPath = []; if (selectionOutline) selectionOutline.remove(); selectionOutline = null; selectionRect.style.display = 'none'; renderAll(); }
       if (isDrawingPoly) {
         isDrawingPoly = false;
@@ -1673,6 +1810,7 @@
         renderAll();
       } else if (selectedTextBoxId) {
         pushUndo();
+        if (leaderTargetBoxId === selectedTextBoxId) { leaderTargetBoxId = null; container.style.cursor = ''; }
         textBoxes = textBoxes.filter(box => box.id !== selectedTextBoxId);
         selectedTextBoxId = null;
         renderAll();
@@ -1755,7 +1893,7 @@
   saveJsonBtn.addEventListener('click', () => {
     if (!imageDataUrl) return;
     const payload = {
-      version: 4,
+      version: 5,
       savedAt: new Date().toISOString(),
       groups,
       pins,
@@ -1879,6 +2017,14 @@
       const bh = Math.max(lineH + 2 * pad, lines.length * lineH + 2 * pad);
       const bx = Math.max(0, Math.min(W - bw, box.x * W));
       const by = Math.max(0, Math.min(H - bh, box.y * H));
+      if (box.leaderTo) {
+        ctx.beginPath();
+        ctx.moveTo(bx + bw / 2, by + bh / 2);
+        ctx.lineTo(box.leaderTo.x * W, box.leaderTo.y * H);
+        ctx.strokeStyle = '#facc15';
+        ctx.lineWidth = 2.5 * s;
+        ctx.stroke();
+      }
       roundRect(ctx, bx, by, bw, bh, 5 * s);
       ctx.fillStyle = `rgba(15,18,22,${Math.max(0.1, Math.min(1, Number(box.opacity ?? 0.72)))})`;
       ctx.fill();
@@ -1979,7 +2125,7 @@
 
   // --- Reset All & Help Popover ---
   resetAllBtn.addEventListener('click', () => {
-    if (!confirm('Reset everything? This will clear the current image, all pins, polygons, custom group names, and browser auto-save data.')) return;
+    if (!confirm('Reset everything? This will clear the current image, pins, polygons, text boxes, added groups, and browser auto-save data.')) return;
     localStorage.removeItem(STORAGE_KEY);
     groups = JSON.parse(JSON.stringify(DEFAULT_GROUPS));
     activeGroupId = groups[0].id;
@@ -1988,6 +2134,10 @@
     textBoxes = [];
     selectedPinIds.clear();
     selectedTextBoxId = null;
+    leaderTargetBoxId = null;
+    draggingLeaderBoxId = null;
+    container.style.cursor = '';
+    textLeaderBtn.disabled = true;
     selectingPins = false;
     undoStack = [];
     redoStack = [];
@@ -2020,6 +2170,7 @@
     distributeHBtn.disabled = true;
     distributeVBtn.disabled = true;
     addTextBtn.disabled = true;
+    textLeaderBtn.disabled = true;
     textOpacity.disabled = true;
     zoomInBtn.disabled = true;
     zoomOutBtn.disabled = true;
