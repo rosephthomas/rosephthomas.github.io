@@ -311,16 +311,75 @@
       z-index: 15;
     }
     .leader-handle:hover { transform: scale(1.25); }
-    #selection-rect {
-      position: absolute;
-      display: none;
-      border: 1px dashed #facc15;
-      background: rgba(250,204,21,0.15);
-      pointer-events: none;
-      z-index: 20;
-    }
     .tool-control { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; color: var(--muted); }
     .tool-control input[type="range"] { width: 76px; }
+    .drawing-ribbon {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      padding: 7px 12px;
+      background: #171b22;
+      border-bottom: 1px solid var(--border);
+      z-index: 29;
+    }
+    .drawing-ribbon select, .drawing-ribbon input[type="number"], .drawing-ribbon input[type="text"] {
+      background: #111317;
+      border: 1px solid var(--border);
+      color: var(--text);
+      border-radius: 4px;
+      padding: 5px;
+    }
+    #draw-color-picker { width: 34px; height: 28px; padding: 1px; border: 1px solid var(--border); border-radius: 4px; background: transparent; }
+    #draw-color-hex { width: 82px; font-family: ui-monospace, monospace; }
+    .draw-rgb-field { display: inline-flex; align-items: center; gap: 2px; font-size: 11px; color: var(--muted); }
+    .draw-rgb-field input { width: 48px; }
+    #draw-stroke-width { width: 86px; }
+    #draw-fill-opacity { width: 80px; }
+    .layer-ribbon {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 12px;
+      padding: 7px 12px;
+      background: #171b22;
+      border-bottom: 1px solid var(--border);
+      z-index: 28;
+    }
+    .layer-check { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: var(--text); cursor: pointer; }
+    #canvas-container.hide-pins .pin { display: none !important; }
+    #canvas-container.hide-polygons .poly-shape,
+    #canvas-container.hide-polygons .poly-badge,
+    #canvas-container.hide-polygons .poly-vertex,
+    #canvas-container.hide-polygons .poly-edge-add { display: none !important; }
+    #canvas-container.hide-text-layer .text-box,
+    #canvas-container.hide-text-layer .leader-handle,
+    #canvas-container.hide-text-layer .leader-line { display: none !important; }
+    #canvas-container.hide-drawings .drawing-mark { display: none !important; }
+    #text-entry-dialog {
+      width: min(560px, 92vw);
+      background: #1e242d;
+      color: var(--text);
+      border: 1px solid #475569;
+      border-radius: 12px;
+      padding: 18px;
+      box-shadow: 0 20px 50px rgba(0,0,0,0.85);
+    }
+    #text-entry-dialog::backdrop { background: rgba(0,0,0,0.65); }
+    #text-entry-input {
+      display: block;
+      width: 100%;
+      min-height: 150px;
+      margin: 10px 0;
+      resize: vertical;
+      background: #111317;
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 10px;
+      font: 14px/1.45 system-ui, sans-serif;
+    }
+    .text-dialog-actions { display: flex; justify-content: flex-end; gap: 8px; }
 
     /* 50% Opacity Floating Summary HUD */
     #summary-hud {
@@ -437,13 +496,14 @@
       position: relative;
     }
     #help-blob h3 {
-      margin: 0 0 12px 0;
+      margin: 0 0 4px 0;
       font-size: 17px;
       color: #60a5fa;
       display: flex;
       align-items: center;
       justify-content: space-between;
     }
+    .help-build-date { margin: 0 0 12px; color: var(--muted); font-size: 11px; }
     #help-blob ul {
       margin: 0;
       padding-left: 18px;
@@ -491,7 +551,7 @@
       &#9998; Draw Polygon
     </button>
     <button class="btn btn-primary" id="finish-poly-btn" disabled title="Commit the polygon being drawn">Finish Polygon</button>
-    <button class="btn" id="select-pins-btn" disabled title="Lasso pins, then drag any selected pin to move the group">Lasso Pins</button>
+    <button class="btn" id="select-pins-btn" disabled title="Click polygon vertices around pins, then double-click or finish; selection is one-shot">Polygon Select</button>
     <button class="btn btn-danger" id="delete-selected-btn" disabled title="Delete all selected pins">Delete Selected</button>
     <button class="btn" id="align-h-btn" disabled title="Align selected pins to the same horizontal line">Align H</button>
     <button class="btn" id="align-v-btn" disabled title="Align selected pins to the same vertical line">Align V</button>
@@ -515,12 +575,54 @@
     <button class="btn" id="zoom-fit-btn" disabled title="Fit Image to Screen">Fit</button>
   </div>
 
+  <div class="group-box">
+    <button class="btn" id="toggle-drawing-ribbon-btn" aria-expanded="false" title="Show or hide annotation drawing tools">Drawing Tools ▸</button>
+    <button class="btn" id="toggle-layers-ribbon-btn" aria-expanded="false" title="Show or hide annotation layer visibility">Layers ▸</button>
+  </div>
+
   <!-- Reset & Help -->
   <div class="group-box" style="margin-left:auto;">
     <button class="btn btn-danger" id="reset-all-btn" title="Clear image, pins, polygons, and saved storage">Reset All</button>
     <button class="btn btn-primary" id="help-btn" title="Quick instructions">? Help</button>
   </div>
 </header>
+
+<div id="drawing-ribbon" class="drawing-ribbon" style="display:none;">
+  <strong>Draw annotations</strong>
+  <label>Tool
+    <select id="drawing-tool-select" aria-label="Drawing tool">
+      <option value="off">Off</option>
+      <option value="polyline">Polyline</option>
+      <option value="line">Line</option>
+      <option value="circle">Circle</option>
+      <option value="square">Square</option>
+      <option value="rectangle">Rectangle</option>
+      <option value="triangle">Triangle</option>
+      <option value="trapezoid">Trapezoid</option>
+      <option value="hexagon">Hexagon</option>
+      <option value="pentagon">Pentagon</option>
+      <option value="diamond">Diamond</option>
+    </select>
+  </label>
+  <button class="btn btn-primary" id="finish-drawing-btn" disabled>Finish Polyline</button>
+  <button class="btn" id="cancel-drawing-btn" disabled>Cancel Draft</button>
+  <span class="color-editor-title">Color</span>
+  <input id="draw-color-picker" type="color" value="#facc15" aria-label="Choose annotation color" />
+  <input id="draw-color-hex" type="text" value="#facc15" maxlength="7" aria-label="Annotation hex color" title="Hex color, e.g. #12a4ef" />
+  <label class="draw-rgb-field">R <input id="draw-color-r" type="number" min="0" max="255" value="250" aria-label="Annotation red channel" /></label>
+  <label class="draw-rgb-field">G <input id="draw-color-g" type="number" min="0" max="255" value="204" aria-label="Annotation green channel" /></label>
+  <label class="draw-rgb-field">B <input id="draw-color-b" type="number" min="0" max="255" value="21" aria-label="Annotation blue channel" /></label>
+  <label class="tool-control">Stroke <input id="draw-stroke-width" type="range" min="1" max="12" value="3" /><span id="draw-stroke-value">3</span></label>
+  <label class="tool-control">Fill <input id="draw-fill-opacity" type="range" min="0" max="80" value="18" /><span id="draw-fill-value">18%</span></label>
+</div>
+<div id="layers-ribbon" class="layer-ribbon" style="display:none;">
+  <strong>Visible layers</strong>
+  <label class="layer-check"><input type="checkbox" data-layer="pins" checked /> Pins</label>
+  <label class="layer-check"><input type="checkbox" data-layer="polygons" checked /> Polygons</label>
+  <label class="layer-check"><input type="checkbox" data-layer="textBoxes" checked /> Text / leaders</label>
+  <label class="layer-check"><input type="checkbox" data-layer="drawings" checked /> Drawings</label>
+  <label class="layer-check"><input type="checkbox" data-layer="summary" checked /> Summary box</label>
+</div>
 
 <div id="workspace">
   <div id="empty-state">
@@ -538,7 +640,6 @@
       <svg id="poly-svg" viewBox="0 0 100 100" preserveAspectRatio="none"></svg>
     </div>
   </div>
-  <div id="selection-rect"></div>
 
   <!-- 50% Opacity Floating Summary HUD -->
   <div id="summary-hud" class="pos-tr" style="display:none;">
@@ -555,6 +656,17 @@
   </div>
 </div>
 
+<dialog id="text-entry-dialog">
+  <form method="dialog" id="text-entry-form">
+    <label for="text-entry-input"><strong>Text box content</strong> <span class="color-editor-title">(line breaks are preserved)</span></label>
+    <textarea id="text-entry-input" rows="7" placeholder="Type multiple lines here…"></textarea>
+    <div class="text-dialog-actions">
+      <button class="btn" id="text-entry-cancel" type="button">Cancel</button>
+      <button class="btn btn-primary" id="text-entry-save" type="button">Save Text</button>
+    </div>
+  </form>
+</dialog>
+
 <!-- Help Blob Modal -->
 <div id="help-backdrop">
   <div id="help-blob">
@@ -562,16 +674,19 @@
       <span>How to Use Image Pin Counter</span>
       <button class="btn" id="close-help-btn">Close</button>
     </h3>
+    <p class="help-build-date">Build date: 2026-12-16</p>
     <ul>
-      <li><strong>Upload / Drag &amp; Drop:</strong> Drop any JPEG/PNG onto the screen, or load a saved <code>.json</code> project file.</li>
-      <li><strong>Groups &amp; Colors:</strong> Start with Blue, Orange, Green, and Brown. Use <strong>+ Group</strong> to add more; click a swatch to switch groups and use the adjacent picker, hex, or RGB fields to customize a color. Each group has an independent counter; click its pencil icon to rename it.</li>
-      <li><strong>Drop, Move &amp; Edit Pins:</strong> Left-click the image to drop a pin. Drag any pin to move it. Double-click a pin to add a text note. Right-click (or press <code>Delete</code>) to remove a pin and auto-renumber that group.</li>
-      <li><strong>Polygon Grouping:</strong> Click <strong>Draw Polygon</strong>, click points around a cluster of pins, then use <strong>Finish Polygon</strong>, double-click, or click the first point. Drag its label to reposition it.</li>
-      <li><strong>Edit / Delete Polygons:</strong> Click a boundary to select it. Drag white vertices to reshape; click the green <strong>+</strong> handles on edges to add vertices (or double-click near an edge); right-click a vertex to remove one (at least three remain). Press <code>Delete</code> to remove the boundary.</li>
-      <li><strong>Multi-select &amp; Arrange:</strong> Click <strong>Lasso Pins</strong> and draw around pins. Drag any selected pin to move the whole group. Use Align/Distribute or Delete Selected. Click Lasso Pins again to return to normal pin placement.</li>
-      <li><strong>Text Boxes:</strong> Add a movable text box with <strong>+ Text Box</strong>; drag it, double-click to edit, and use the opacity slider for its background. Select a box and click <strong>Add Leader</strong>, then click the target point; drag the endpoint to adjust it. Press <code>Delete</code> to remove a selected box.</li>
-      <li><strong>Zoom &amp; Pan:</strong> Scroll the mouse wheel to zoom at your cursor. Hold <code>Space + Drag</code> (or Middle-Click Drag) to pan around.</li>
-      <li><strong>Floating Summary &amp; Auto-Save:</strong> Use the 4 corner squares on the translucent summary box to move it out of the way. Your work auto-saves to browser storage on every change.</li>
+      <li><strong>Upload / Projects:</strong> Drop a JPEG/PNG onto the workspace or load a saved <code>.json</code> project. Use Save Project to keep all groups, layers, text, and drawings.</li>
+      <li><strong>Groups &amp; Colors:</strong> New/reset projects start with Blue, Orange, Green, and Brown. Use <strong>+ Group</strong> for as many additional groups as needed. Select a swatch to set the active group, rename it with the pencil, and customize its color using the picker, hex, or RGB controls.</li>
+      <li><strong>Pins:</strong> Click the image to place a pin in the active group; drag a pin to move it. Double-click to edit its note. Right-click or select and press <code>Delete</code> to remove it.</li>
+      <li><strong>Polygon Groups:</strong> Choose <strong>Draw Polygon</strong>, click boundary points, then use <strong>Finish Polygon</strong>, double-click, or click the first point. Selecting an existing polygon also activates its group. Drag its count label; it stays snapped to the perimeter.</li>
+      <li><strong>Edit Polygons:</strong> Drag white vertices to reshape. Click a green <strong>+</strong> edge handle to add a vertex; right-click a white vertex to remove it (polygons keep at least three). Press <code>Delete</code> to remove a selected polygon.</li>
+      <li><strong>Polygon Select &amp; Arrange:</strong> Click <strong>Polygon Select</strong>, click vertices to outline a pin group, then double-click or click <strong>Finish Selection</strong>. It is a one-shot tool and turns off after selection. Drag any selected pin to move the set; align, distribute, or batch-delete the selection.</li>
+      <li><strong>Text Boxes &amp; Leaders:</strong> Use <strong>+ Text Box</strong> to enter multi-line text; line breaks are kept. Drag the box, double-click to edit, and adjust background opacity. Select a box, click <strong>Add Leader</strong>, then click the target point; drag the yellow endpoint to reposition or remove the leader with the same button.</li>
+      <li><strong>Drawing Tools:</strong> Open the collapsible <strong>Drawing Tools</strong> ribbon. Choose Polyline, click points, and finish with the button, double-click, or <code>Enter</code>. Choose Line, Circle, Square, Rectangle, Triangle, Trapezoid, Hexagon, Pentagon, or Diamond and drag on the image. Set stroke color by picker/hex/RGB and adjust stroke width and fill opacity. Drawing marks save and export with the project.</li>
+      <li><strong>Layers &amp; Export:</strong> Open <strong>Layers</strong> to show/hide Pins, Polygons, Text/Leaders, Drawings, and the Summary box independently. Visibility choices are saved and also control JPEG export, so hide Pins to export the polygon view without pin markers.</li>
+      <li><strong>Zoom, Pan &amp; History:</strong> Scroll to zoom at the cursor. Hold <code>Space + Drag</code> or middle-click-drag to pan. Undo/Redo uses <code>Ctrl/Cmd+Z</code> and <code>Ctrl/Cmd+Y</code>.</li>
+      <li><strong>Summary &amp; Auto-save:</strong> Use the four corner squares on the summary box to reposition it. Changes auto-save in browser storage when an image is loaded.</li>
     </ul>
   </div>
 </div>
@@ -591,7 +706,16 @@
   let activeGroupId = groups[0].id;
   let pins = []; // { id, x, y, groupId, note }
   let polygons = []; // { id, groupId, points: [{x, y}], labelPos?: {x, y} }
-  let textBoxes = []; // { id, x, y, text, opacity }
+  let textBoxes = []; // { id, x, y, text, opacity, leaderTo?: {x, y} }
+  let drawings = []; // saved freehand lines, polylines, and primitive shapes
+  let layerVisibility = { pins: true, polygons: true, textBoxes: true, drawings: true, summary: true };
+  let drawingSettings = { color: '#facc15', strokeWidth: 3, fillOpacity: 0.18 };
+  let activeDrawTool = 'off';
+  let polylineDraft = [];
+  let drawPointerPos = null;
+  let isDrawingPrimitive = false;
+  let primitiveStart = null;
+  let primitiveEnd = null;
   let hudCorner = 'pos-tr';
   let imageDataUrl = null;
 
@@ -601,7 +725,6 @@
   let selectedTextBoxId = null;
   let selectedPinIds = new Set();
   let selectingPins = false;
-  let selectionStart = null;
   let selectionPath = [];
   let selectionOutline = null;
   let draggingPinId = null;
@@ -642,6 +765,27 @@
   const polySvg = document.getElementById('poly-svg');
   const swatchListEl = document.getElementById('swatch-list');
   const addGroupBtn = document.getElementById('add-group-btn');
+  const layersRibbon = document.getElementById('layers-ribbon');
+  const toggleLayersRibbonBtn = document.getElementById('toggle-layers-ribbon-btn');
+  const layerCheckboxes = [...document.querySelectorAll('[data-layer]')];
+  const drawingRibbon = document.getElementById('drawing-ribbon');
+  const toggleDrawingRibbonBtn = document.getElementById('toggle-drawing-ribbon-btn');
+  const drawingToolSelect = document.getElementById('drawing-tool-select');
+  const finishDrawingBtn = document.getElementById('finish-drawing-btn');
+  const cancelDrawingBtn = document.getElementById('cancel-drawing-btn');
+  const drawColorPicker = document.getElementById('draw-color-picker');
+  const drawColorHex = document.getElementById('draw-color-hex');
+  const drawColorR = document.getElementById('draw-color-r');
+  const drawColorG = document.getElementById('draw-color-g');
+  const drawColorB = document.getElementById('draw-color-b');
+  const drawStrokeWidth = document.getElementById('draw-stroke-width');
+  const drawStrokeValue = document.getElementById('draw-stroke-value');
+  const drawFillOpacity = document.getElementById('draw-fill-opacity');
+  const drawFillValue = document.getElementById('draw-fill-value');
+  const textEntryDialog = document.getElementById('text-entry-dialog');
+  const textEntryInput = document.getElementById('text-entry-input');
+  const textEntrySave = document.getElementById('text-entry-save');
+  const textEntryCancel = document.getElementById('text-entry-cancel');
   const groupColorPicker = document.getElementById('group-color-picker');
   const groupColorHex = document.getElementById('group-color-hex');
   const groupColorR = document.getElementById('group-color-r');
@@ -650,7 +794,6 @@
   const summaryHud = document.getElementById('summary-hud');
   const hudTotalEl = document.getElementById('hud-total');
   const hudBreakdownEl = document.getElementById('hud-breakdown');
-  const selectionRect = document.getElementById('selection-rect');
 
   const fileInput = document.getElementById('file-input');
   const fileInputAlt = document.getElementById('file-input-alt');
@@ -706,19 +849,31 @@
   }
 
   function getPolygonBorderAnchor(points) {
-    // Place badge near the topmost vertex (or midpoint of top edge)
     let topIdx = 0;
-    for (let i = 1; i < points.length; i++) {
-      if (points[i].y < points[topIdx].y) topIdx = i;
-    }
-    const p1 = points[topIdx];
-    const p2 = points[(topIdx + 1) % points.length];
-    return { x: (p1.x + p2.x) / 2, y: (p1.y + p2.y) / 2 };
+    for (let i = 1; i < points.length; i++) if (points[i].y < points[topIdx].y) topIdx = i;
+    const a = points[topIdx], b = points[(topIdx + 1) % points.length];
+    return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+  }
+
+  function getClosestPolygonBorderPoint(pt, points) {
+    const rect = targetImg.getBoundingClientRect();
+    const px = pt.x * rect.width, py = pt.y * rect.height;
+    let best = { distance: Infinity, point: points[0] };
+    points.forEach((a, i) => {
+      const b = points[(i + 1) % points.length];
+      const ax = a.x * rect.width, ay = a.y * rect.height;
+      const dx = (b.x - a.x) * rect.width, dy = (b.y - a.y) * rect.height;
+      const t = Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / (dx * dx + dy * dy || 1)));
+      const x = a.x + t * (b.x - a.x), y = a.y + t * (b.y - a.y);
+      const distance = Math.hypot(px - ax - t * dx, py - ay - t * dy);
+      if (distance < best.distance) best = { distance, point: { x, y } };
+    });
+    return best.point;
   }
 
   // --- History & Persistence ---
   function snapshotState() {
-    return JSON.stringify({ groups, pins, polygons, textBoxes, activeGroupId, hudCorner });
+    return JSON.stringify({ groups, pins, polygons, textBoxes, drawings, drawingSettings, layerVisibility, activeGroupId, hudCorner });
   }
 
   function pushUndo() {
@@ -742,6 +897,9 @@
         pins,
         polygons,
         textBoxes,
+        drawings,
+        drawingSettings,
+        layerVisibility,
         activeGroupId,
         hudCorner
       };
@@ -755,6 +913,9 @@
           pins,
           polygons,
           textBoxes,
+          drawings,
+          drawingSettings,
+          layerVisibility,
           activeGroupId,
           hudCorner
         }));
@@ -771,6 +932,9 @@
       if (data.pins) pins = data.pins;
       if (data.polygons) polygons = data.polygons;
       if (data.textBoxes) textBoxes = data.textBoxes;
+      if (data.drawings) drawings = data.drawings;
+      if (data.layerVisibility) layerVisibility = { ...layerVisibility, ...data.layerVisibility };
+      if (data.drawingSettings) drawingSettings = { ...drawingSettings, ...data.drawingSettings };
       if (data.activeGroupId) activeGroupId = data.activeGroupId;
       if (data.hudCorner) setHudCorner(data.hudCorner, false);
       if (data.imageDataUrl) {
@@ -871,48 +1035,51 @@
     return /^[0-9a-f]{6}$/i.test(hex) ? `#${hex.toLowerCase()}` : null;
   }
 
-  function updateColorEditor() {
-    const hex = normalizeHexColor(getGroup(activeGroupId).hex) || '#ef4444';
-    const rgb = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16));
-    groupColorPicker.value = hex;
-    groupColorHex.value = hex;
-    groupColorR.value = rgb[0];
-    groupColorG.value = rgb[1];
-    groupColorB.value = rgb[2];
+  function bindColorControls({ picker, hexField, rgbInputs, getValue, setValue }) {
+    let undoPending = false;
+    const beginUndo = () => { if (!undoPending) { pushUndo(); undoPending = true; } };
+    const refresh = () => {
+      const hex = normalizeHexColor(getValue()) || '#3b82f6';
+      picker.value = hex;
+      hexField.value = hex;
+      rgbInputs.forEach((input, i) => { input.value = parseInt(hex.slice(1 + i * 2, 3 + i * 2), 16); });
+    };
+    const commit = value => {
+      const hex = normalizeHexColor(value);
+      if (!hex) { refresh(); return; }
+      if ((normalizeHexColor(getValue()) || '#3b82f6') === hex) { refresh(); return; }
+      pushUndo(); setValue(hex); renderAll();
+    };
+    picker.addEventListener('pointerdown', beginUndo);
+    picker.addEventListener('keydown', beginUndo);
+    picker.addEventListener('input', () => {
+      beginUndo();
+      const hex = normalizeHexColor(picker.value);
+      if (hex) { setValue(hex); renderAll(); }
+    });
+    ['change', 'pointerup'].forEach(event => picker.addEventListener(event, () => { undoPending = false; }));
+    hexField.addEventListener('change', () => commit(hexField.value));
+    rgbInputs.forEach(input => input.addEventListener('change', () => {
+      const rgb = rgbInputs.map(field => Number(field.value));
+      if (rgb.some(value => !Number.isInteger(value) || value < 0 || value > 255)) { refresh(); return; }
+      commit('#' + rgb.map(value => value.toString(16).padStart(2, '0')).join(''));
+    }));
+    return { refresh };
   }
 
-  let groupColorUndoPending = false;
-  function beginGroupColorUndo() {
-    if (!groupColorUndoPending) { pushUndo(); groupColorUndoPending = true; }
-  }
-  function setActiveGroupColor(value, recordUndo = true) {
-    const hex = normalizeHexColor(value);
-    if (!hex) { updateColorEditor(); return false; }
-    const group = getGroup(activeGroupId);
-    if ((normalizeHexColor(group.hex) || '#ef4444') === hex) { updateColorEditor(); return true; }
-    if (recordUndo) pushUndo();
-    group.hex = hex;
-    renderAll();
-    return true;
-  }
-  groupColorPicker.addEventListener('pointerdown', beginGroupColorUndo);
-  groupColorPicker.addEventListener('keydown', beginGroupColorUndo);
-  groupColorPicker.addEventListener('input', () => {
-    beginGroupColorUndo();
-    const group = getGroup(activeGroupId);
-    group.hex = normalizeHexColor(groupColorPicker.value) || group.hex;
-    renderAll();
+  let groupColorEditor;
+  let drawingColorEditor;
+  function updateColorEditor() { groupColorEditor?.refresh(); }
+  groupColorEditor = bindColorControls({
+    picker: groupColorPicker, hexField: groupColorHex, rgbInputs: [groupColorR, groupColorG, groupColorB],
+    getValue: () => getGroup(activeGroupId).hex,
+    setValue: value => { getGroup(activeGroupId).hex = value; }
   });
-  groupColorPicker.addEventListener('change', () => { groupColorUndoPending = false; });
-  groupColorPicker.addEventListener('pointerup', () => { groupColorUndoPending = false; });
-  groupColorHex.addEventListener('change', () => setActiveGroupColor(groupColorHex.value));
-  function commitRgbColor() {
-    const values = [groupColorR, groupColorG, groupColorB].map(input => Number(input.value));
-    if (values.some(value => !Number.isInteger(value) || value < 0 || value > 255)) { updateColorEditor(); return; }
-    const hex = '#' + values.map(value => value.toString(16).padStart(2, '0')).join('');
-    setActiveGroupColor(hex);
-  }
-  [groupColorR, groupColorG, groupColorB].forEach(input => input.addEventListener('change', commitRgbColor));
+  drawingColorEditor = bindColorControls({
+    picker: drawColorPicker, hexField: drawColorHex, rgbInputs: [drawColorR, drawColorG, drawColorB],
+    getValue: () => drawingSettings.color,
+    setValue: value => { drawingSettings.color = value; }
+  });
 
   function renderPolygons() {
     polySvg.innerHTML = '';
@@ -934,9 +1101,10 @@
       polygonEl.classList.add('poly-shape');
 
       polygonEl.addEventListener('mousedown', (e) => {
-        if (isDrawingPoly || selectingPins || spacePressed || e.button !== 0) return;
+        if (activeDrawTool !== 'off' || isDrawingPoly || selectingPins || spacePressed || e.button !== 0) return;
         e.stopPropagation();
         selectedPolyId = poly.id;
+        activeGroupId = poly.groupId;
         selectedPinId = null;
         renderAll();
       });
@@ -953,7 +1121,9 @@
 
       // Count pins inside this polygon
       const insideCount = pins.filter(pin => isPointInPolygon(pin, poly.points)).length;
-      const anchor = poly.labelPos || getPolygonBorderAnchor(poly.points);
+      const anchor = poly.labelPos
+        ? (poly.labelPos = getClosestPolygonBorderPoint(poly.labelPos, poly.points))
+        : getPolygonBorderAnchor(poly.points);
       const badge = document.createElement('div');
       badge.className = 'poly-badge';
       badge.style.left = (anchor.x * 100) + '%';
@@ -965,6 +1135,7 @@
         e.preventDefault();
         e.stopPropagation();
         selectedPolyId = poly.id;
+        activeGroupId = poly.groupId;
         selectedPinId = null;
         draggingPolyLabelId = poly.id;
         dragMoved = false;
@@ -1049,6 +1220,70 @@
     }
   }
 
+  function shapeVertices(type, points) {
+    const [a, b] = points;
+    const x1 = Math.min(a.x, b.x), x2 = Math.max(a.x, b.x);
+    const y1 = Math.min(a.y, b.y), y2 = Math.max(a.y, b.y);
+    const w = x2 - x1, h = y2 - y1, cx = (x1 + x2) / 2;
+    if (type === 'triangle') return [{x:cx,y:y1},{x:x2,y:y2},{x:x1,y:y2}];
+    if (type === 'trapezoid') return [{x:x1+w*.25,y:y1},{x:x2-w*.25,y:y1},{x:x2,y:y2},{x:x1,y:y2}];
+    if (type === 'hexagon') return [{x:x1+w*.25,y:y1},{x:x2-w*.25,y:y1},{x:x2,y:cy},{x:x2-w*.25,y:y2},{x:x1+w*.25,y:y2},{x:x1,y:cy}];
+    if (type === 'diamond') return [{x:cx,y:y1},{x:x2,y:cy},{x:cx,y:y2},{x:x1,y:cy}];
+    if (type === 'pentagon') return Array.from({length:5}, (_,i) => ({x:cx+Math.cos(-Math.PI/2+i*2*Math.PI/5)*w/2,y:cy+Math.sin(-Math.PI/2+i*2*Math.PI/5)*h/2}));
+    return [{x:x1,y:y1},{x:x2,y:y1},{x:x2,y:y2},{x:x1,y:y2}];
+  }
+
+  function createDrawingElement(drawing, preview = false) {
+    const type = drawing.type;
+    const points = drawing.points || [];
+    let el;
+    if (type === 'circle') {
+      const [a,b] = points;
+      el = document.createElementNS('http://www.w3.org/2000/svg', 'ellipse');
+      el.setAttribute('cx', ((a.x+b.x)/2)*100);
+      el.setAttribute('cy', ((a.y+b.y)/2)*100);
+      el.setAttribute('rx', Math.abs(b.x-a.x)*50);
+      el.setAttribute('ry', Math.abs(b.y-a.y)*50);
+    } else if (type === 'rectangle' || type === 'square') {
+      const [a,b] = points;
+      el = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+      el.setAttribute('x', Math.min(a.x,b.x)*100);
+      el.setAttribute('y', Math.min(a.y,b.y)*100);
+      el.setAttribute('width', Math.abs(b.x-a.x)*100);
+      el.setAttribute('height', Math.abs(b.y-a.y)*100);
+    } else if (['triangle','trapezoid','hexagon','pentagon','diamond'].includes(type)) {
+      el = document.createElementNS('http://www.w3.org/2000/svg', 'polygon');
+      el.setAttribute('points', shapeVertices(type, points).map(p=>`${p.x*100},${p.y*100}`).join(' '));
+    } else {
+      el = document.createElementNS('http://www.w3.org/2000/svg', 'polyline');
+      el.setAttribute('points', points.map(p=>`${p.x*100},${p.y*100}`).join(' '));
+      el.setAttribute('fill', 'none');
+    }
+    el.classList.add('drawing-mark');
+    el.setAttribute('stroke', drawing.color || drawingSettings.color);
+    el.setAttribute('stroke-width', drawing.strokeWidth || drawingSettings.strokeWidth);
+    el.setAttribute('stroke-linecap', 'round');
+    el.setAttribute('stroke-linejoin', 'round');
+    el.setAttribute('vector-effect', 'non-scaling-stroke');
+    if (type !== 'line' && type !== 'polyline') {
+      el.setAttribute('fill', drawing.color || drawingSettings.color);
+      el.setAttribute('fill-opacity', preview ? '0.08' : (drawing.fillOpacity ?? drawingSettings.fillOpacity));
+    }
+    if (preview) el.setAttribute('stroke-dasharray', '5,4');
+    return el;
+  }
+
+  function renderDrawings() {
+    polySvg.querySelectorAll('.drawing-mark').forEach(el => el.remove());
+    drawings.forEach(drawing => polySvg.appendChild(createDrawingElement(drawing)));
+    if (activeDrawTool === 'polyline' && polylineDraft.length) {
+      const points = drawPointerPos ? [...polylineDraft, drawPointerPos] : polylineDraft;
+      polySvg.appendChild(createDrawingElement({ ...drawingSettings, type: 'polyline', points }, true));
+    } else if (isDrawingPrimitive && primitiveStart && primitiveEnd) {
+      polySvg.appendChild(createDrawingElement({ ...drawingSettings, type: activeDrawTool, points: [primitiveStart, constrainPrimitivePoints(activeDrawTool, primitiveStart, primitiveEnd)] }, true));
+    }
+  }
+
   function renderPins() {
     container.querySelectorAll('.pin').forEach(el => el.remove());
 
@@ -1075,7 +1310,7 @@
       }
 
       el.addEventListener('mousedown', (e) => {
-        if (isDrawingPoly || spacePressed || e.button !== 0) return;
+        if (isDrawingPoly || selectingPins || spacePressed || e.button !== 0) return;
         if (selectedPinIds.has(pin.id)) {
           e.preventDefault();
           e.stopPropagation();
@@ -1086,7 +1321,6 @@
           dragMoved = false;
           return;
         }
-        if (selectingPins) return;
         e.stopPropagation();
         selectedPinId = pin.id;
         selectedPolyId = null;
@@ -1120,8 +1354,31 @@
     });
   }
 
+  let resolveTextEntry = null;
+  function finishTextEntry(value) {
+    if (!resolveTextEntry) return;
+    const resolve = resolveTextEntry;
+    resolveTextEntry = null;
+    textEntryDialog.close();
+    resolve(value);
+  }
+  function requestTextEntry(initialText = '') {
+    return new Promise(resolve => {
+      textEntryInput.value = initialText;
+      resolveTextEntry = resolve;
+      textEntryDialog.showModal();
+      setTimeout(() => { textEntryInput.focus(); textEntryInput.setSelectionRange(textEntryInput.value.length, textEntryInput.value.length); }, 0);
+    });
+  }
+  textEntrySave.addEventListener('click', () => finishTextEntry(textEntryInput.value));
+  textEntryCancel.addEventListener('click', () => finishTextEntry(null));
+  textEntryDialog.addEventListener('cancel', e => { e.preventDefault(); finishTextEntry(null); });
+  textEntryInput.addEventListener('keydown', e => {
+    if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); textEntrySave.click(); }
+  });
+
   function renderTextBoxes() {
-    container.querySelectorAll('.text-box').forEach(el => el.remove());
+    container.querySelectorAll('.text-box, .leader-handle').forEach(el => el.remove());
     textBoxes.forEach(box => {
       const el = document.createElement('div');
       el.className = 'text-box' + (box.id === selectedTextBoxId ? ' selected' : '');
@@ -1141,9 +1398,9 @@
         dragMoved = false;
         renderAll();
       });
-      el.addEventListener('dblclick', e => {
+      el.addEventListener('dblclick', async e => {
         e.stopPropagation();
-        const text = prompt('Edit text box:', box.text);
+        const text = await requestTextEntry(box.text);
         if (text !== null && text.trim()) {
           pushUndo();
           box.text = text.trim();
@@ -1202,7 +1459,19 @@
     textLeaderBtn.classList.toggle('btn-active', !!selectedBox && leaderTargetBoxId === selectedBox.id);
     if (selectedBox) textOpacity.value = Math.round(Number(selectedBox.opacity ?? 0.72) * 100);
     textOpacityValue.textContent = `${textOpacity.value}%`;
+    selectPinsBtn.textContent = selectingPins ? (selectionPath.length >= 3 ? 'Finish Selection' : 'Click Polygon Points…') : 'Polygon Select';
     selectPinsBtn.classList.toggle('btn-active', selectingPins);
+  }
+
+  function updateDrawingControls() {
+    drawingToolSelect.value = activeDrawTool;
+    finishDrawingBtn.disabled = activeDrawTool !== 'polyline' || polylineDraft.length < 2;
+    cancelDrawingBtn.disabled = !polylineDraft.length && !isDrawingPrimitive;
+    drawStrokeWidth.value = drawingSettings.strokeWidth;
+    drawStrokeValue.textContent = String(drawingSettings.strokeWidth);
+    drawFillOpacity.value = Math.round(drawingSettings.fillOpacity * 100);
+    drawFillValue.textContent = `${drawFillOpacity.value}%`;
+    drawingColorEditor?.refresh();
   }
 
   function renderHud() {
@@ -1246,13 +1515,26 @@
     });
   }
 
+  function updateLayerVisibility() {
+    container.classList.toggle('hide-pins', !layerVisibility.pins);
+    container.classList.toggle('hide-polygons', !layerVisibility.polygons);
+    container.classList.toggle('hide-text-layer', !layerVisibility.textBoxes);
+    container.classList.toggle('hide-drawings', !layerVisibility.drawings);
+    summaryHud.style.visibility = layerVisibility.summary ? 'visible' : 'hidden';
+    layerCheckboxes.forEach(input => { input.checked = !!layerVisibility[input.dataset.layer]; });
+  }
+
   function renderAll() {
     renderSwatches();
     renderPolygons();
+    renderDrawings();
+    renderPolygonSelectOutline();
     renderPins();
     renderTextBoxes();
     renderHud();
     updateToolControls();
+    updateLayerVisibility();
+    updateDrawingControls();
     applyTransform();
     saveToLocalStorage();
   }
@@ -1260,14 +1542,21 @@
   // --- Image & Project Loading ---
   function loadImageSource(src, resetData = true) {
     leaderTargetBoxId = null;
+    activeDrawTool = 'off';
+    drawingToolSelect.value = 'off';
+    polylineDraft = [];
+    drawPointerPos = null;
+    isDrawingPrimitive = false;
+    primitiveStart = primitiveEnd = null;
     container.style.cursor = '';
     imageDataUrl = src;
-    targetImg.src = src;
+    const sameLoadedImage = targetImg.getAttribute('src') === src && targetImg.complete && targetImg.naturalWidth > 0;
     targetImg.onload = () => {
       if (resetData) {
         pins = [];
         polygons = [];
         textBoxes = [];
+        drawings = [];
         selectedPinIds.clear();
         selectedTextBoxId = null;
         leaderTargetBoxId = null;
@@ -1295,6 +1584,8 @@
       fitImageToWorkspace();
       renderAll();
     };
+    if (sameLoadedImage) targetImg.onload();
+    else targetImg.src = src;
   }
 
   function processUploadedFile(file) {
@@ -1312,6 +1603,9 @@
           pins = data.pins || [];
           polygons = data.polygons || [];
           textBoxes = data.textBoxes || [];
+          drawings = data.drawings || [];
+          layerVisibility = { pins: true, polygons: true, textBoxes: true, drawings: true, summary: true, ...(data.layerVisibility || {}) };
+          drawingSettings = { color: '#facc15', strokeWidth: 3, fillOpacity: 0.18, ...(data.drawingSettings || {}) };
           activeGroupId = data.activeGroupId || groups[0].id;
           if (data.hudCorner) setHudCorner(data.hudCorner, false);
           undoStack = [];
@@ -1433,6 +1727,59 @@
     renderAll();
   }, true);
 
+  function constrainPrimitivePoints(tool, start, end) {
+    if (tool !== 'square' && tool !== 'circle') return end;
+    const rect = targetImg.getBoundingClientRect();
+    const dx = (end.x - start.x) * rect.width, dy = (end.y - start.y) * rect.height;
+    const side = Math.min(Math.abs(dx), Math.abs(dy));
+    return {
+      x: Math.max(0, Math.min(1, start.x + Math.sign(dx || 1) * side / rect.width)),
+      y: Math.max(0, Math.min(1, start.y + Math.sign(dy || 1) * side / rect.height))
+    };
+  }
+
+  function finishPolyline() {
+    if (polylineDraft.length >= 2) {
+      pushUndo();
+      drawings.push({ id: `drawing_${Date.now()}_${Math.random()}`, type: 'polyline', points: [...polylineDraft], ...drawingSettings });
+    }
+    polylineDraft = [];
+    drawPointerPos = null;
+    renderAll();
+  }
+
+  function renderPolygonSelectOutline() {
+    if (!selectingPins || !selectionPath.length) return;
+    if (!selectionOutline || !selectionOutline.isConnected) {
+      selectionOutline = document.createElementNS('http://www.w3.org/2000/svg', 'polygon');
+      selectionOutline.setAttribute('stroke', '#facc15');
+      selectionOutline.setAttribute('stroke-dasharray', '1.2,0.8');
+      selectionOutline.setAttribute('vector-effect', 'non-scaling-stroke');
+      selectionOutline.style.strokeWidth = '2px';
+      polySvg.appendChild(selectionOutline);
+    }
+    selectionOutline.setAttribute('points', selectionPath.map(p=>`${p.x*100},${p.y*100}`).join(' '));
+    selectionOutline.setAttribute('fill', selectionPath.length >= 3 ? 'rgba(250,204,21,0.12)' : 'none');
+  }
+  function clearPolygonSelectDraft() {
+    selectionPath = [];
+    if (selectionOutline) selectionOutline.remove();
+    selectionOutline = null;
+  }
+  function finishPinPolygonSelection() {
+    if (selectionPath.length < 3) return;
+    selectedPinIds = new Set(pins.filter(pin => isPointInPolygon(pin, selectionPath)).map(pin => pin.id));
+    selectedPinId = selectedPolyId = selectedTextBoxId = null;
+    selectingPins = false;
+    clearPolygonSelectDraft();
+    renderAll();
+  }
+  function cancelPinPolygonSelection() {
+    selectingPins = false;
+    clearPolygonSelectDraft();
+    renderAll();
+  }
+
   function finishPolygon() {
     if (draftPoints.length >= 3) {
       pushUndo();
@@ -1454,7 +1801,98 @@
     renderAll();
   }
 
+  toggleDrawingRibbonBtn.addEventListener('click', () => {
+    const open = drawingRibbon.style.display === 'none';
+    drawingRibbon.style.display = open ? 'flex' : 'none';
+    if (!open) cancelDrawingDraft();
+    toggleDrawingRibbonBtn.setAttribute('aria-expanded', String(open));
+    toggleDrawingRibbonBtn.textContent = open ? 'Drawing Tools ▾' : 'Drawing Tools ▸';
+  });
+  toggleLayersRibbonBtn.addEventListener('click', () => {
+    const open = layersRibbon.style.display === 'none';
+    layersRibbon.style.display = open ? 'flex' : 'none';
+    toggleLayersRibbonBtn.setAttribute('aria-expanded', String(open));
+    toggleLayersRibbonBtn.textContent = open ? 'Layers ▾' : 'Layers ▸';
+  });
+  layerCheckboxes.forEach(input => input.addEventListener('change', () => {
+    const key = input.dataset.layer;
+    pushUndo();
+    layerVisibility[key] = input.checked;
+    renderAll();
+  }));
+
+  function cancelDrawingDraft() {
+    polylineDraft = [];
+    drawPointerPos = null;
+    isDrawingPrimitive = false;
+    primitiveStart = primitiveEnd = null;
+    activeDrawTool = 'off';
+    drawingToolSelect.value = 'off';
+    renderAll();
+  }
+  drawingToolSelect.addEventListener('change', () => {
+    if (activeDrawTool === 'polyline' && polylineDraft.length >= 2) finishPolyline();
+    leaderTargetBoxId = null;
+    container.style.cursor = '';
+    polylineDraft = [];
+    drawPointerPos = null;
+    activeDrawTool = drawingToolSelect.value;
+    selectingPins = false;
+    clearPolygonSelectDraft();
+    if (isDrawingPoly) { isDrawingPoly = false; draftPoints = []; polyModeBtn.classList.remove('btn-active'); polyModeBtn.innerHTML = '&#9998; Draw Polygon'; }
+    renderAll();
+  });
+  finishDrawingBtn.addEventListener('click', finishPolyline);
+  cancelDrawingBtn.addEventListener('click', cancelDrawingDraft);
+  function bindDrawingRange(input, setter) {
+    let pending = false;
+    const record = () => { if (!pending) { pushUndo(); pending = true; } };
+    input.addEventListener('pointerdown', record);
+    input.addEventListener('keydown', record);
+    input.addEventListener('input', () => { record(); setter(Number(input.value)); renderAll(); });
+    input.addEventListener('change', () => { pending = false; });
+    input.addEventListener('pointerup', () => { pending = false; });
+  }
+  bindDrawingRange(drawStrokeWidth, value => { drawingSettings.strokeWidth = value; });
+  bindDrawingRange(drawFillOpacity, value => { drawingSettings.fillOpacity = value / 100; });
+
+  container.addEventListener('mousedown', e => {
+    if (activeDrawTool === 'off' || spacePressed || e.button !== 0) return;
+    e.stopPropagation();
+    if (activeDrawTool === 'polyline') return;
+    isDrawingPrimitive = true;
+    primitiveStart = primitiveEnd = getNormalizedCoords(e);
+    renderDrawings();
+  }, true);
+  container.addEventListener('click', e => {
+    if (activeDrawTool === 'off' && !selectingPins) return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (activeDrawTool === 'polyline') {
+      const point = getNormalizedCoords(e);
+      polylineDraft.push(point);
+      drawPointerPos = point;
+      renderDrawings();
+      updateDrawingControls();
+    } else if (selectingPins) {
+      const point = getNormalizedCoords(e);
+      const last = selectionPath[selectionPath.length - 1];
+      const rect = targetImg.getBoundingClientRect();
+      if (last && Math.hypot((point.x-last.x)*rect.width,(point.y-last.y)*rect.height) < 4) return;
+      selectionPath.push(point);
+      renderPolygonSelectOutline();
+      updateToolControls();
+    }
+  }, true);
+  container.addEventListener('dblclick', e => {
+    if (selectingPins) { e.preventDefault(); e.stopPropagation(); finishPinPolygonSelection(); }
+    else if (activeDrawTool === 'polyline' && polylineDraft.length >= 2) { e.preventDefault(); e.stopPropagation(); finishPolyline(); }
+  }, true);
+
   polyModeBtn.addEventListener('click', () => {
+    activeDrawTool = 'off';
+    drawingToolSelect.value = 'off';
+    polylineDraft = [];
     isDrawingPoly = !isDrawingPoly;
     selectingPins = false;
     if (isDrawingPoly) { selectedPolyId = null; selectedPinIds.clear(); }
@@ -1470,24 +1908,10 @@
     renderAll();
   });
 
-  container.addEventListener('mousedown', (e) => {
-    if (!selectingPins || spacePressed || e.button !== 0 || !targetImg.naturalWidth) return;
-    e.preventDefault();
-    selectionStart = getNormalizedCoords(e);
-    selectionPath = [selectionStart];
-    selectionOutline = document.createElementNS('http://www.w3.org/2000/svg', 'polygon');
-    selectionOutline.setAttribute('fill', 'rgba(250,204,21,0.12)');
-    selectionOutline.setAttribute('stroke', '#facc15');
-    selectionOutline.setAttribute('stroke-dasharray', '1.2,0.8');
-    selectionOutline.setAttribute('vector-effect', 'non-scaling-stroke');
-    selectionOutline.style.strokeWidth = '2px';
-    polySvg.appendChild(selectionOutline);
-  });
-
   // Double-click close to an edge of the selected polygon to add a vertex.
   // Measure distance in rendered screen pixels so the hit area stays usable at every zoom.
   container.addEventListener('dblclick', (e) => {
-    if (isDrawingPoly || !selectedPolyId) return;
+    if (activeDrawTool !== 'off' || isDrawingPoly || !selectedPolyId) return;
     if (e.target.closest('.pin, .pin-label, .poly-badge, .poly-vertex, .text-box')) return;
     const poly = polygons.find(item => item.id === selectedPolyId);
     if (!poly || poly.points.length < 3) return;
@@ -1558,18 +1982,25 @@
   finishPolyBtn.addEventListener('click', finishPolygon);
 
   selectPinsBtn.addEventListener('click', () => {
-    selectingPins = !selectingPins;
     if (selectingPins) {
-      isDrawingPoly = false;
-      draftPoints = [];
-      polyModeBtn.classList.remove('btn-active');
-      polyModeBtn.innerHTML = '&#9998; Draw Polygon';
+      if (selectionPath.length >= 3) finishPinPolygonSelection();
+      else cancelPinPolygonSelection();
+      return;
     }
-    selectionRect.style.display = 'none';
-    selectionStart = null;
-    selectionPath = [];
-    if (selectionOutline) selectionOutline.remove();
-    selectionOutline = null;
+    selectingPins = true;
+    activeDrawTool = 'off';
+    drawingToolSelect.value = 'off';
+    polylineDraft = [];
+    drawPointerPos = null;
+    isDrawingPrimitive = false;
+    primitiveStart = primitiveEnd = null;
+    leaderTargetBoxId = null;
+    container.style.cursor = '';
+    isDrawingPoly = false;
+    draftPoints = [];
+    polyModeBtn.classList.remove('btn-active');
+    polyModeBtn.innerHTML = '&#9998; Draw Polygon';
+    clearPolygonSelectDraft();
     renderAll();
   });
 
@@ -1583,13 +2014,6 @@
 
   // --- Mouse Move & Dragging ---
   window.addEventListener('mousemove', (e) => {
-    if (selectionStart) {
-      const pt = getNormalizedCoords(e);
-      const last = selectionPath[selectionPath.length - 1];
-      if (Math.hypot((pt.x - last.x) * targetImg.naturalWidth, (pt.y - last.y) * targetImg.naturalHeight) > 4) selectionPath.push(pt);
-      if (selectionOutline) selectionOutline.setAttribute('points', selectionPath.map(p => `${p.x * 100},${p.y * 100}`).join(' '));
-      return;
-    }
     if (isPanning) {
       panX = e.clientX - panStartX;
       panY = e.clientY - panStartY;
@@ -1600,6 +2024,19 @@
     if (isDrawingPoly && draftPoints.length > 0 && targetImg.naturalWidth) {
       mouseImgPos = getNormalizedCoords(e);
       renderPolygons();
+      renderDrawings();
+    }
+
+    if (isDrawingPrimitive) {
+      primitiveEnd = getNormalizedCoords(e);
+      renderDrawings();
+      updateDrawingControls();
+      return;
+    }
+    if (activeDrawTool === 'polyline' && polylineDraft.length) {
+      drawPointerPos = getNormalizedCoords(e);
+      renderDrawings();
+      return;
     }
 
     if (draggingPinGroup) {
@@ -1633,7 +2070,7 @@
       if (!dragMoved) pushUndo();
       dragMoved = true;
       const poly = polygons.find(pl => pl.id === draggingPolyLabelId);
-      if (poly) { poly.labelPos = getNormalizedCoords(e); renderAll(); }
+      if (poly) { poly.labelPos = getClosestPolygonBorderPoint(getNormalizedCoords(e), poly.points); renderAll(); }
     }
 
     if (draggingTextBoxId) {
@@ -1662,20 +2099,18 @@
   });
 
   window.addEventListener('mouseup', (e) => {
-    if (selectionStart) {
-      const end = getNormalizedCoords(e);
-      const last = selectionPath[selectionPath.length - 1];
-      if (last && Math.hypot((end.x - last.x) * targetImg.naturalWidth, (end.y - last.y) * targetImg.naturalHeight) > 4) selectionPath.push(end);
-      selectedPinIds = new Set(selectionPath.length >= 3 ? pins.filter(pin => isPointInPolygon(pin, selectionPath)).map(pin => pin.id) : []);
-      selectedPinId = null;
-      selectedPolyId = null;
-      selectedTextBoxId = null;
-      selectionStart = null;
-      selectionPath = [];
-      if (selectionOutline) selectionOutline.remove();
-      selectionOutline = null;
-      selectionRect.style.display = 'none';
+    if (isDrawingPrimitive) {
+      const end = constrainPrimitivePoints(activeDrawTool, primitiveStart, getNormalizedCoords(e));
+      const rect = targetImg.getBoundingClientRect();
+      const distance = Math.hypot((end.x - primitiveStart.x) * rect.width, (end.y - primitiveStart.y) * rect.height);
+      if (distance > 4) {
+        pushUndo();
+        drawings.push({ id: `drawing_${Date.now()}_${Math.random()}`, type: activeDrawTool, points: [primitiveStart, end], ...drawingSettings });
+      }
+      isDrawingPrimitive = false;
+      primitiveStart = primitiveEnd = null;
       renderAll();
+      return;
     }
     const wasNonPinDrag = !!(draggingPinGroup || draggingVertex || draggingPolyLabelId || draggingTextBoxId || draggingLeaderBoxId);
     draggingPinId = null;
@@ -1748,8 +2183,8 @@
     updateToolControls();
   });
 
-  addTextBtn.addEventListener('click', () => {
-    const text = prompt('Text for the new box:');
+  addTextBtn.addEventListener('click', async () => {
+    const text = await requestTextEntry();
     if (text === null || !text.trim()) return;
     pushUndo();
     const box = { id: 'text_' + Date.now() + Math.random(), x: 0.5, y: 0.5, text: text.trim(), opacity: 0.72 };
@@ -1773,7 +2208,9 @@
 
   // --- Keyboard Shortcuts ---
   window.addEventListener('keydown', (e) => {
-    if (document.activeElement.tagName === 'INPUT') return;
+    const activeElement = document.activeElement;
+    const canFinishPolylineFromTool = activeElement === drawingToolSelect && e.key === 'Enter' && activeDrawTool === 'polyline' && polylineDraft.length >= 2;
+    if ((['INPUT', 'TEXTAREA', 'SELECT'].includes(activeElement.tagName) || activeElement.isContentEditable) && !canFinishPolylineFromTool) return;
 
     if (e.code === 'Space') {
       spacePressed = true;
@@ -1789,7 +2226,7 @@
     }
     if (e.key === 'Escape') {
       if (leaderTargetBoxId) { leaderTargetBoxId = null; container.style.cursor = ''; renderAll(); }
-      if (selectingPins) { selectingPins = false; selectionStart = null; selectionPath = []; if (selectionOutline) selectionOutline.remove(); selectionOutline = null; selectionRect.style.display = 'none'; renderAll(); }
+      if (selectingPins) cancelPinPolygonSelection();
       if (isDrawingPoly) {
         isDrawingPoly = false;
         draftPoints = [];
@@ -1799,9 +2236,9 @@
       }
       helpBackdrop.classList.remove('open');
     }
-    if (e.key === 'Enter' && isDrawingPoly && draftPoints.length >= 3) {
-      finishPolygon();
-    }
+    if (e.key === 'Enter' && isDrawingPoly && draftPoints.length >= 3) finishPolygon();
+    if (e.key === 'Enter' && activeDrawTool === 'polyline' && polylineDraft.length >= 2) { e.preventDefault(); finishPolyline(); }
+    if (e.key === 'Escape' && activeDrawTool !== 'off') cancelDrawingDraft();
     if (e.key === 'Delete' || e.key === 'Backspace') {
       if (selectedPinIds.size) {
         pushUndo();
@@ -1847,6 +2284,9 @@
     pins = prev.pins;
     polygons = prev.polygons;
     textBoxes = prev.textBoxes || [];
+    drawings = prev.drawings || [];
+    layerVisibility = { pins: true, polygons: true, textBoxes: true, drawings: true, summary: true, ...(prev.layerVisibility || {}) };
+    drawingSettings = { color: '#facc15', strokeWidth: 3, fillOpacity: 0.18, ...(prev.drawingSettings || {}) };
     selectedTextBoxId = null;
     selectedPinIds.clear();
     activeGroupId = prev.activeGroupId;
@@ -1863,6 +2303,9 @@
     pins = next.pins;
     polygons = next.polygons;
     textBoxes = next.textBoxes || [];
+    drawings = next.drawings || [];
+    layerVisibility = { pins: true, polygons: true, textBoxes: true, drawings: true, summary: true, ...(next.layerVisibility || {}) };
+    drawingSettings = { color: '#facc15', strokeWidth: 3, fillOpacity: 0.18, ...(next.drawingSettings || {}) };
     selectedTextBoxId = null;
     selectedPinIds.clear();
     activeGroupId = next.activeGroupId;
@@ -1893,12 +2336,15 @@
   saveJsonBtn.addEventListener('click', () => {
     if (!imageDataUrl) return;
     const payload = {
-      version: 5,
+      version: 7,
       savedAt: new Date().toISOString(),
       groups,
       pins,
       polygons,
       textBoxes,
+      drawings,
+      drawingSettings,
+      layerVisibility,
       activeGroupId,
       hudCorner,
       imageDataUrl
@@ -1923,7 +2369,7 @@
     const s = Math.max(1, W / 1100);
 
     // 1. Draw Polygons
-    polygons.forEach(poly => {
+    if (layerVisibility.polygons) polygons.forEach(poly => {
       const grp = getGroup(poly.groupId);
       ctx.beginPath();
       poly.points.forEach((pt, i) => {
@@ -1961,11 +2407,34 @@
       ctx.fillText(badgeText, anchor.x * W, anchor.y * H);
     });
 
-    // 2. Draw Pins (independent numbering per group)
+    // 2. Draw saved line and shape annotations
+    if (layerVisibility.drawings) drawings.forEach(drawing => {
+      const points = drawing.points || [];
+      if (points.length < 2) return;
+      ctx.beginPath();
+      if (drawing.type === 'line' || drawing.type === 'polyline') {
+        points.forEach((pt, i) => i ? ctx.lineTo(pt.x * W, pt.y * H) : ctx.moveTo(pt.x * W, pt.y * H));
+      } else if (drawing.type === 'circle') {
+        const [a,b] = points;
+        ctx.ellipse((a.x+b.x)*W/2, (a.y+b.y)*H/2, Math.abs(b.x-a.x)*W/2, Math.abs(b.y-a.y)*H/2, 0, 0, Math.PI*2);
+      } else if (drawing.type === 'rectangle' || drawing.type === 'square') {
+        const [a,b] = points;
+        ctx.rect(Math.min(a.x,b.x)*W, Math.min(a.y,b.y)*H, Math.abs(b.x-a.x)*W, Math.abs(b.y-a.y)*H);
+      } else {
+        shapeVertices(drawing.type, points).forEach((pt, i, all) => i ? ctx.lineTo(pt.x * W, pt.y * H) : ctx.moveTo(pt.x * W, pt.y * H));
+        ctx.closePath();
+      }
+      if (!['line','polyline'].includes(drawing.type)) { ctx.fillStyle = hexToRgba(drawing.color, drawing.fillOpacity ?? 0.18); ctx.fill(); }
+      ctx.strokeStyle = drawing.color || '#facc15';
+      ctx.lineWidth = (drawing.strokeWidth || 3) * s;
+      ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.stroke();
+    });
+
+    // 3. Draw Pins (independent numbering per group)
     const groupCounters = {};
     const radius = 14 * s;
 
-    pins.forEach(pin => {
+    if (layerVisibility.pins) pins.forEach(pin => { 
       groupCounters[pin.groupId] = (groupCounters[pin.groupId] || 0) + 1;
       const seqNum = groupCounters[pin.groupId];
       const grp = getGroup(pin.groupId);
@@ -1999,8 +2468,8 @@
       }
     });
 
-    // 3. Draw movable text boxes. Their bounds grow to fit the text.
-    textBoxes.forEach(box => {
+    // 4. Draw movable text boxes. Their bounds grow to fit the text.
+    if (layerVisibility.textBoxes) textBoxes.forEach(box => {
       const pad = 8 * s, lineH = 18 * s, maxW = W * 0.8;
       ctx.font = `${Math.round(14 * s)}px sans-serif`;
       const lines = [];
@@ -2037,7 +2506,8 @@
       lines.forEach((line, i) => ctx.fillText(line, bx + pad, by + pad + i * lineH));
     });
 
-    // 4. Bake 50% Opacity Summary HUD into Selected Corner
+    // 5. Bake the summary box unless that layer is hidden.
+    if (layerVisibility.summary) {
     const activeGroups = groups
       .map(g => ({ ...g, count: pins.filter(p => p.groupId === g.id).length }))
       .filter(g => g.count > 0);
@@ -2099,6 +2569,7 @@
       ctx.textAlign = 'right';
       ctx.fillText(String(g.count), hx + boxW - pad, ry);
     });
+    }
 
     const link = document.createElement('a');
     link.download = `annotated-tally-${pins.length}-pins.jpg`;
@@ -2132,6 +2603,15 @@
     pins = [];
     polygons = [];
     textBoxes = [];
+    drawings = [];
+    drawingSettings = { color: '#facc15', strokeWidth: 3, fillOpacity: 0.18 };
+    layerVisibility = { pins: true, polygons: true, textBoxes: true, drawings: true, summary: true };
+    activeDrawTool = 'off';
+    drawingToolSelect.value = 'off';
+    polylineDraft = [];
+    drawPointerPos = null;
+    isDrawingPrimitive = false;
+    primitiveStart = primitiveEnd = null;
     selectedPinIds.clear();
     selectedTextBoxId = null;
     leaderTargetBoxId = null;
@@ -2146,7 +2626,12 @@
     isDrawingPoly = false;
     draftPoints = [];
     selectingPins = false;
-    selectionStart = null;
+    drawingRibbon.style.display = 'none';
+    layersRibbon.style.display = 'none';
+    toggleDrawingRibbonBtn.textContent = 'Drawing Tools ▸';
+    toggleLayersRibbonBtn.textContent = 'Layers ▸';
+    toggleDrawingRibbonBtn.setAttribute('aria-expanded', 'false');
+    toggleLayersRibbonBtn.setAttribute('aria-expanded', 'false');
     selectionPath = [];
     if (selectionOutline) selectionOutline.remove();
     selectionOutline = null;
@@ -2172,10 +2657,14 @@
     addTextBtn.disabled = true;
     textLeaderBtn.disabled = true;
     textOpacity.disabled = true;
+    finishDrawingBtn.disabled = true;
+    cancelDrawingBtn.disabled = true;
     zoomInBtn.disabled = true;
     zoomOutBtn.disabled = true;
     zoomFitBtn.disabled = true;
     updateHistoryButtons();
+    updateLayerVisibility();
+    updateDrawingControls();
     renderSwatches();
   });
 
